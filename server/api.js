@@ -1,12 +1,14 @@
 import { isIP } from 'node:net'
 import { normalizeChatFilms } from '../shared/chat-films.js'
+import { importBatchSize, importLookup } from '../shared/library-import.js'
 import { appLocale, inLanguage } from '../shared/locale.js'
-import { liveDetails, liveSearch, liveTrending, providers, requireTmdb } from './providers.js'
+import { liveDetails, liveSearch, liveTrending, matchImportFilms, providers, requireTmdb } from './providers.js'
 import { liveRecommendations, requireRecommendations } from './recommendations.js'
 import { logMetric, RequestError } from './upstream.js'
 
 const maxBodySize = 120_000
 const chatRequests = new Map()
+const importsInFlight = new Set()
 const excessiveBody = { en: 'This message is too large.', ko: '메시지가 너무 깁니다.', fr: 'Ce message est trop volumineux.' }
 const invalidBody = { en: 'This request contains invalid JSON.', ko: '요청의 JSON 형식이 올바르지 않습니다.', fr: 'Le contenu JSON de cette demande est invalide.' }
 export const sendJson = (response, status, body) => {
@@ -52,14 +54,18 @@ const requestBody = async request => {
   }
 }
 
+function clientIp(request) {
+  const forwarded = process.env.VERCEL === '1' ? request.headers['x-vercel-forwarded-for'] : undefined
+  const ip = typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : ''
+  return isIP(ip) ? ip : request.socket.remoteAddress
+}
+
 function chatLimit(request) {
   const now = Date.now()
   for (const [client, entry] of chatRequests) {
     if (entry.until <= now) chatRequests.delete(client)
   }
-  const forwarded = process.env.VERCEL === '1' ? request.headers['x-vercel-forwarded-for'] : undefined
-  const ip = typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : ''
-  const client = isIP(ip) ? ip : request.socket.remoteAddress
+  const client = clientIp(request)
   const entry = chatRequests.get(client) || { count: 0, until: now + 60_000 }
   if (entry.count >= 12) throw new RequestError({ en: 'You’ve sent several requests in a short time. Try again in a minute.', ko: '짧은 시간에 요청을 여러 번 보냈습니다. 1분 후에 다시 시도해 주세요.', fr: 'Vous avez envoyé plusieurs demandes en peu de temps. Réessayez dans une minute.' }, 429)
   entry.count += 1
@@ -156,6 +162,23 @@ export async function handleApi(request, response) {
       }
       requireTmdb()
       return await replyWith(request, response, (emit, signal) => liveSearch(query, page, emit, signal, locale))
+    }
+    if (request.method === 'POST' && pathname === '/api/films/import') {
+      const { rows } = (await requestBody(request)) || {}
+      if (!Array.isArray(rows) || !rows.length || rows.length > importBatchSize) {
+        throw new RequestError({ en: 'This import batch is invalid.', ko: '가져올 영화 목록이 올바르지 않습니다.', fr: 'Ce lot de films à importer est invalide.' }, 400)
+      }
+      const client = clientIp(request)
+      if (importsInFlight.has(client) || importsInFlight.size >= 6) {
+        throw new RequestError({ en: 'Film matching is busy. Try again in a moment.', ko: '영화 검색이 혼잡합니다. 잠시 후 다시 시도해 주세요.', fr: 'La recherche de films est occupée. Réessayez dans un instant.' }, 429)
+      }
+      requireTmdb()
+      importsInFlight.add(client)
+      try {
+        return await replyWith(request, response, (_, signal) => matchImportFilms(rows.map(importLookup), signal))
+      } finally {
+        importsInFlight.delete(client)
+      }
     }
     const detail = pathname.match(/^\/api\/films\/(\d{1,10})$/)
     if (request.method === 'GET' && detail) {

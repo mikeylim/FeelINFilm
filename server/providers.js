@@ -175,6 +175,79 @@ export async function movieByImdb(imdbId, locale = 'en') {
   return movie ? { ...summary(movie, locale), imdbId } : null
 }
 
+function importCard(movie) {
+  const { id, title, titles, date, poster, language, genres, imdbId, runtime } = movie
+  return { id, title, titles, date, poster, language, genres, imdbId, runtime }
+}
+
+async function findImportFilm({ tmdbId, imdbId, title, year, directors }, signal) {
+  signal.throwIfAborted()
+  if (tmdbId) {
+    try {
+      const raw = await tmdb(`/movie/${tmdbId}`)
+      if (!raw.adult) return { movie: importCard(formatMovie(raw)), choices: [] }
+    } catch (error) {
+      if (error.upstreamStatus !== 404) throw error
+    }
+  }
+  if (imdbId) {
+    signal.throwIfAborted()
+    const movie = await movieByImdb(imdbId)
+    if (movie) return { movie: importCard(movie), choices: [] }
+  }
+  if (!title) return { choices: [] }
+
+  const name = normalize(title)
+  const matchesName = raw => Boolean(name) && [raw.title, raw.original_title].some(value => value && normalize(value) === name)
+  const matchesYear = raw => !year || yearOf(raw.release_date) === year
+  const movieSearch = async releaseYear => {
+    signal.throwIfAborted()
+    const result = await tmdb('/search/movie', { query: title, include_adult: false, year: releaseYear }, 10 * 60_000)
+    return { ...result, results: result.results.filter(movie => !movie.adult) }
+  }
+  const narrow = await movieSearch(year)
+  let options = narrow.results
+  let exact = options.filter(movie => matchesName(movie) && matchesYear(movie))
+  if (year && !exact.length) {
+    const broad = await movieSearch()
+    options = [...new Map([...options, ...broad.results].map(movie => [movie.id, movie])).values()]
+    exact = options.filter(movie => matchesName(movie) && matchesYear(movie))
+  }
+  if (exact.length === 1 && (year || narrow.total_pages <= 1)) {
+    return { movie: importCard(summary(exact[0])), choices: [] }
+  }
+  if (exact.length > 1 && exact.length <= 4 && directors.length) {
+    signal.throwIfAborted()
+    const names = directors.map(normalize)
+    const credited = await Promise.all(exact.map(async movie => {
+      const raw = await rawMovie(movie.id, false, 'en')
+      const credited = creditedNames((raw.credits?.crew || []).filter(person => person.job === 'Director')).map(normalize)
+      return names.every(name => credited.includes(name)) ? raw : null
+    }))
+    const verified = credited.filter(Boolean)
+    if (verified.length === 1) return { movie: importCard(formatMovie(verified[0])), choices: [] }
+  }
+  const rank = movie => Number(matchesName(movie)) * 2 + Number(matchesYear(movie))
+  return { choices: options.toSorted((a, b) => rank(b) - rank(a)).slice(0, 8).map(movie => importCard(summary(movie))) }
+}
+
+export async function matchImportFilms(rows, requestSignal) {
+  const deadline = AbortSignal.any([requestSignal, AbortSignal.timeout(47_000)])
+  const results = []
+  for (let start = 0; start < rows.length; start += 4) {
+    const matched = await Promise.all(rows.slice(start, start + 4).map(async row => {
+      try {
+        return await findImportFilm(row, deadline)
+      } catch {
+        return { choices: [], retry: true }
+      }
+    }))
+    requestSignal.throwIfAborted()
+    results.push(...matched)
+  }
+  return { results }
+}
+
 export async function resolveFilm(candidate, signal, locale = 'en') {
   const title = typeof candidate.title === 'string' ? candidate.title.trim() : ''
   const original = typeof candidate.originalTitle === 'string' ? candidate.originalTitle.trim() : ''

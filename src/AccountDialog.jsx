@@ -17,7 +17,7 @@ const authErrors = {
 export function AccountDialog({ onClose }) {
   const { t } = useLanguage()
   const { client: supabase, user, recovery, setRecovery, linkError, setLinkError } = useAccount()
-  const { guestCount, importGuest, actionsDisabled, libraryError, libraryCanReload, librarySaving, reload } = useWatchlist()
+  const { libraryError, libraryCanReload, librarySaving, reload } = useWatchlist()
   const [mode, setMode] = useState('signIn')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -91,12 +91,6 @@ export function AccountDialog({ onClose }) {
     {screen === 'account' ? <div className="account-profile">
       <p className="account-email">{user.email}</p>
       <p>{t('Your saved and watched films, viewing dates, and ratings are synced to your account.')}</p>
-      {guestCount > 0 && <div className="account-import">
-        <p>{t('Copy films from this browser into your account. Existing account entries take priority.')}</p>
-        <button type="button" className="button secondary" disabled={pending || actionsDisabled} onClick={() => run(async () => {
-          if (await importGuest()) setNotice('Your local films were imported.')
-        })}>{t('Import local films')}</button>
-      </div>}
       {libraryError && <div className="account-message" role="alert">
         <p>{t(libraryError)}</p>
         {libraryCanReload && <button type="button" className="text-link" onClick={reload}>{t('Reload library')}</button>}

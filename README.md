@@ -15,7 +15,8 @@ FeelINFilm (FIF) helps you decide what to watch. Describe your mood, a film you 
 - **Search and sort your lists.** Filter Watchlist and Watched by title as you type. Use the direction button beside any sort in your lists, search results, or recommendations to flip the order. **Date watched** uses the viewing date. Films missing the selected score, date, or runtime appear last.
 - **List dates.** Watchlist and Watched record their own action timestamps. Each list displays the dates in your timezone and sorts by its action date. Older entries keep their original order after dated entries. Select **Already watched** on a card or detail page to log a film. Pick the day you saw it or close the dialog to leave the viewing date blank. You can also edit the date from the Watched list.
 - **Personal ratings.** Rate a film from 0.5 to 5 stars directly on its detail page. Rating adds the film to Watched. Your scores appear on film cards, and Watched can sort by **My rating**.
-- **Optional accounts.** Sign up with an email address and password to sync saved and watched films, viewing dates, and ratings across devices. You can import your existing browser lists from **Account**.
+- **Optional accounts.** Sign up with an email address and password to sync saved and watched films, viewing dates, and ratings across devices.
+- **CSV import.** Bring your WatchaPedia or Letterboxd lists into **Watched** and **Watchlist**. Preview automated matches and choose the right film when a title needs review.
 - **Browser-local preferences.** Switch between light and dark themes, reopen recent conversations, or dictate a prompt in a browser that supports speech recognition.
 - **English, Korean, and French.** Use the language selector in the top bar to switch the interface, sample prompts, voice input, and new replies. FeelINFilm requests film metadata from TMDB in the selected language. Saved chats keep their original text.
 
@@ -63,7 +64,15 @@ The server keeps provider credentials out of the browser bundle. Movie lookup re
 3. Copy the project's URL and **publishable key** into `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env.local`. Add both to the Vercel build environment and redeploy for production. `VITE_` variables are public in the browser bundle. Use the publishable key for this app. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys)
 4. Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) in Supabase before offering public signup. Test email confirmation, sign-in, and password reset on the deployed origin.
 
-Guest lists stay on the browser where you created them. To copy them after signing in, open **Account** and select **Import local films**. If a film is already in the same account list, the import keeps the account entry. Account libraries load on sign-in and page reload. Chat history stays in the browser.
+Guest lists and chat history stay in the browser. Account libraries load on sign-in and page reload.
+
+## Import a CSV library
+
+1. Sign in and open **Watched** or **Watchlist**. Choose **Import CSV**, select the destination list, and upload your UTF-8 CSV.
+2. Select **Match films**. FeelINFilm looks up TMDB or IMDb identifiers when present, then matches by title and release year. The preview lets you change matches, skip rows, and review entries the app could not match confidently.
+3. Select **Import films** to save the matched movies. A Watched import keeps the file's half-star ratings and viewing dates where provided. Each list stores one entry per film. If the same film has multiple viewing dates in a file, the importer uses its latest dated entry. Existing list entries keep their account data.
+
+WatchaPedia exports with `Title`, `Year`, `Rating`, and `WatchedAt` work directly. Letterboxd-style files can use `Title` or `Name`, `Year`, `tmdbID`, `imdbID`, `Rating` or `Rating10`, and `WatchedDate` or `Watched Date`. For rows with only a Letterboxd link, use **Find another match** to supply a title or a TMDB or IMDb link. A file can contain up to 5,000 rows and be up to 2 MB. [Letterboxd CSV format](https://letterboxd.com/about/importing-data/)
 
 ## Try a prompt
 

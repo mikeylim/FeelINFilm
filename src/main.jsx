@@ -339,7 +339,7 @@ function App() {
           }), { fresh: true })} /> :
           isLookup ? <Lookup key={`${lookupQuery}:${locale}`} query={lookupQuery} onSearch={query => navigate(query ? `/lookup?${new URLSearchParams({ q: query })}` : '/lookup')}
             open={open} /> :
-            isWatchlist ? <Watchlist key={watchedTab ? 'watched' : 'saved'} watched={watchedTab} open={open} /> :
+            isWatchlist ? <Watchlist key={watchedTab ? 'watched' : 'saved'} watched={watchedTab} open={open} onSignIn={() => setAccountOpen(true)} /> :
             <Chat thread={thread} pending={pending[activeId]} draft={draft} setDraft={setDraft} submit={submit}
               selectedFilms={selectedFilms} toggleChatFilm={toggleChatFilm}
               retry={retry} stop={() => requests.current.get(activeId)?.abort()} error={chatError} onFocusRef={focusComposer}

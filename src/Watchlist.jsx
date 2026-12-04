@@ -1,7 +1,7 @@
 import { useAccount } from './AccountState'
 import { useLanguage } from './Language'
-import React, { useRef, useState } from 'react'
-import { Bookmark, Eye, Search, X } from 'lucide-react'
+import React, { lazy, Suspense, useRef, useState } from 'react'
+import { Bookmark, Eye, Search, Upload, X } from 'lucide-react'
 import { MovieShelf } from './Movies'
 import { WatchDateDialog } from './WatchDateDialog'
 import { movieTitle } from './utils'
@@ -9,6 +9,7 @@ import { useWatchlist } from './WatchlistState'
 
 const savedPath = '/watchlist'
 export const watchedPath = '/watchlist?tab=watched'
+const LibraryImportDialog = lazy(() => import('./LibraryImportDialog'))
 
 export function isWatchedPath(path) {
   const [pathname, query] = path.split('?')
@@ -17,11 +18,12 @@ export function isWatchedPath(path) {
 
 const searchableTitle = title => title.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().trim()
 
-export function Watchlist({ watched, open }) {
+export function Watchlist({ watched, open, onSignIn }) {
   const { locale, t } = useLanguage()
-  const { user } = useAccount()
+  const { user, enabled } = useAccount()
   const { movies: savedMovies, watchedMovies, watchedById, libraryLoading, libraryError } = useWatchlist()
   const [editingId, setEditingId] = useState(null)
+  const [importOpen, setImportOpen] = useState(false)
   const [query, setQuery] = useState('')
   const input = useRef(null)
   const editing = watched && watchedById.get(editingId)
@@ -51,10 +53,15 @@ export function Watchlist({ watched, open }) {
         : <Bookmark size={24} strokeWidth={1.7} aria-hidden="true" />}</div>
       <h1>{t(watched ? 'Watched' : 'Watchlist')}</h1>
       {movies.length > 0 && <p>{t(countLabel, { count: movies.length })}</p>}
-      <nav className="watchlist-tabs" aria-label={t('Your film lists')}>
-        <a href={watchedPath} aria-current={watched ? 'page' : undefined} onClick={event => open(event, watchedPath)}>{t('Watched')}</a>
-        <a href={savedPath} aria-current={!watched ? 'page' : undefined} onClick={event => open(event, savedPath)}>{t('Watchlist tabs saved')}</a>
-      </nav>
+      <div className="watchlist-tools">
+        <nav className="watchlist-tabs" aria-label={t('Your film lists')}>
+          <a href={watchedPath} aria-current={watched ? 'page' : undefined} onClick={event => open(event, watchedPath)}>{t('Watched')}</a>
+          <a href={savedPath} aria-current={!watched ? 'page' : undefined} onClick={event => open(event, savedPath)}>{t('Watchlist tabs saved')}</a>
+        </nav>
+        {enabled && <button type="button" className="button secondary" onClick={() => user ? setImportOpen(true) : onSignIn()}>
+          <Upload size={15} aria-hidden="true" />{t('Import CSV')}
+        </button>}
+      </div>
       {movies.length > 0 && <div className="lookup-form" role="search" aria-label={t(watched ? 'Watched films' : 'Watchlist')}>
         <Search size={20} strokeWidth={1.75} aria-hidden="true" />
         <input ref={input} type="search" value={query} onChange={event => setQuery(event.target.value)}
@@ -78,5 +85,8 @@ export function Watchlist({ watched, open }) {
         <a className="button secondary" href="/lookup" onClick={event => open(event, '/lookup')}>{t('Explore movies')}</a>
       </div>}
     {editing && <WatchDateDialog key={editing.id} movie={editing} onClose={() => setEditingId(null)} />}
+    {user && importOpen && <Suspense fallback={null}>
+      <LibraryImportDialog key={user.id} initialList={watched ? 'watched' : 'watchlist'} onClose={() => setImportOpen(false)} />
+    </Suspense>}
   </div>
 }

@@ -128,15 +128,19 @@ export function useAccountLibrary(client, userId) {
     })
   }
 
-  function importFilms(guest) {
+  function importFilms(library, report) {
     return mutate(async apply => {
-      const rows = importRows(userId, guest)
+      const rows = importRows(userId, library)
+      let added = 0
       for (let start = 0; start < rows.length; start += 100) {
-        const inserted = await result(table(client).upsert(rows.slice(start, start + 100),
+        const batch = rows.slice(start, start + 100)
+        const inserted = await result(table(client).upsert(batch,
           { onConflict: keyFields, ignoreDuplicates: true }).select(rowFields))
         apply(current => inserted.reduce((next, row) => applyRow(next, row.list, row.movie_id, row), current))
+        added += inserted.length
+        report({ added, processed: start + batch.length })
       }
-    }, 'Couldn’t finish importing your local films. You can try again.')
+    }, 'Couldn’t finish importing films. You can try again.')
   }
 
   return {

@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { importLookup } from '../shared/library-import.js'
+import { importedFilms, parseLibraryCsv } from '../src/library-csv.js'
+
+process.env.TMDB_READ_ACCESS_TOKEN = 'tmdb-test-token'
+const { matchImportFilms } = await import('../server/providers.js')
+
+test('WatchaPedia titles, viewing dates, and half stars parse without using WatchaPedia IDs as TMDB IDs', () => {
+  const [movie, show] = parseLibraryCsv('\uFEFFID,URL,Title,Type,Year,Directors,WatchedAt,Rating,Review,Spoiler\r\n' +
+    '12345,https://pedia.watcha.com/en/contents/m74dzye,"Paris, Texas",MOVIE,1984,Wim Wenders,2026-11-20,4.5,"A quoted ""review""\r\nwith a second line",false\r\n' +
+    'm112233,,Twin Peaks,TV,1990,,,5,,\r\n')
+  assert.deepEqual(movie.fields, { title: 'Paris, Texas', year: 1984, tmdbId: undefined, imdbId: undefined, directors: ['Wim Wenders'] })
+  assert.equal(movie.watchedOn, '2026-11-20')
+  assert.equal(movie.starRating, 4.5)
+  assert.equal(movie.unsupported, false)
+  assert.equal(show.unsupported, true)
+  assert.ok(!Object.hasOwn(movie, 'review'))
+})
+
+test('Letterboxd-style exports read both rating scales, name aliases, and trusted movie URLs', () => {
+  const [first, second] = parseLibraryCsv('Name,Year,Letterboxd URI,Date,Watched Date,Rating,Rating10\n' +
+    'Arrival,2016,https://www.imdb.com/title/tt2543164/,2026-12-01,2026-11-20,3,9\n' +
+    'Parasite,2019,https://www.themoviedb.org/movie/496243-parasite,,2026-02-31,not a rating,\n')
+  assert.equal(first.fields.imdbId, 'tt2543164')
+  assert.equal(first.starRating, 4.5)
+  assert.equal(first.addedAt, '2026-12-01')
+  assert.equal(first.watchedOn, '2026-11-20')
+  assert.equal(second.fields.tmdbId, 496243)
+  assert.equal(second.watchedOn, undefined)
+  assert.equal(second.starRating, undefined)
+  assert.ok(second.invalidDate)
+  assert.ok(second.invalidRating)
+  assert.throws(() => parseLibraryCsv('Title,Year\n"Unclosed quote,2020'), /quotation/)
+  assert.throws(() => parseLibraryCsv('Rating,Year\n5,2020'), /column/)
+})
+
+test('imports write unique approved films, keep the latest viewing date, and skip existing entries', () => {
+  const rows = [
+    { movie: { id: 8, title: 'New' }, watchedOn: '2024-01-01', starRating: 3 },
+    { movie: { id: 8, title: 'New' }, watchedOn: '2026-01-01', starRating: 4.5 },
+    { movie: { id: 9, title: 'Existing' }, watchedOn: '2025-01-01', starRating: 5 },
+    { movie: { id: 10, title: 'Excluded' }, skipped: true },
+    { movie: null },
+    { movie: { id: 11, title: 'Another' } }
+  ]
+  const films = importedFilms(rows, 'watched', new Set([9]), '2026-12-04T00:00:00.000Z')
+  assert.deepEqual(films.map(film => film.id), [8, 11])
+  assert.equal(films[0].watchedOn, '2026-01-01')
+  assert.equal(films[0].starRating, 4.5)
+  assert.ok(films[0].markedWatchedAt > films[1].markedWatchedAt)
+  assert.ok(!Object.hasOwn(importedFilms(rows, 'watchlist', new Set())[0], 'starRating'))
+})
+
+test('bulk matching checks IDs and exact year, leaves remakes for review, and preserves retryable rows', async t => {
+  const arrival = { id: 329865, title: 'Arrival', release_date: '2016-11-11', runtime: 116 }
+  const first = { id: 101, title: 'The Station', release_date: '1988-01-01' }
+  const second = { id: 102, title: 'The Station', release_date: '2021-06-01' }
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async input => {
+    const url = new URL(input)
+    assert.equal(url.hostname, 'api.themoviedb.org')
+    if (url.pathname === '/3/movie/329865') return Response.json(arrival)
+    if (url.pathname === '/3/find/tt2543164') return Response.json({ movie_results: [arrival] })
+    const title = url.searchParams.get('query')
+    const year = url.searchParams.get('year')
+    requests.push([title, year])
+    if (title === 'Temporary failure') return Response.json({}, { status: 503 })
+    return Response.json({ results: [first, second].filter(movie => !year || movie.release_date.startsWith(year)), total_pages: 1 })
+  })
+  const candidates = [
+    { tmdbId: 329865, title: 'Title may be translated' }, { imdbId: 'tt2543164' },
+    { title: 'The Station', year: 2021 }, { title: 'The Station', year: 2022 },
+    { title: 'The Station' }, { title: 'Temporary failure' }
+  ].map(importLookup)
+  const { results } = await matchImportFilms(candidates, new AbortController().signal)
+  assert.deepEqual(results.map(item => item.movie?.id), [329865, 329865, 102, undefined, undefined, undefined])
+  assert.deepEqual(results[3].choices.map(movie => movie.id), [101, 102])
+  assert.equal(results[4].choices.length, 2)
+  assert.equal(results[5].retry, true)
+  assert.ok(requests.some(([title, year]) => title === 'The Station' && year === '2022'))
+})

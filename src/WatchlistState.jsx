@@ -87,9 +87,7 @@ export function WatchlistProvider({ children }) {
   return <WatchlistContext.Provider value={{
     ...library, savedIds, watchedById, excludeWatched, setExcludeWatched,
     actionsDisabled: loading || Boolean(user && account.actionsDisabled),
-    libraryLoading: loading || account.libraryLoading,
-    guestCount: guest.movies.length + guest.watchedMovies.length,
-    importGuest: () => account.importFilms({ watchlist: guest.movies, watched: guest.watchedMovies })
+    libraryLoading: loading || account.libraryLoading
   }}>{children}</WatchlistContext.Provider>
 }
 
