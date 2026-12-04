@@ -150,7 +150,7 @@ async function movieList(results, more, { emit, signal, started, source, locale 
   return { movies: await withRatingsFor(movies, { completeMovie: movie => completeCard(movie, locale) }), more }
 }
 
-export async function liveSearch(query, page, emit, signal, locale = 'en') {
+export async function liveSearch(query, page, emit, signal, locale = 'en', summaryOnly = false) {
   const started = performance.now()
   const cleaned = query.trim()
   const explicitYear = cleaned.match(/^(.+?)\s*\((\d{4})\)$/)
@@ -161,6 +161,7 @@ export async function liveSearch(query, page, emit, signal, locale = 'en') {
     result = await tmdb('/search/movie', { ...parameters, query: trailingYear[1], year: trailingYear[2] }, 10 * 60_000)
   }
   const more = page < Math.min(result.total_pages, 500)
+  if (summaryOnly) return { movies: result.results.map(raw => summary(raw, locale)), more }
   return movieList(result.results, more, { emit, signal, started, source: 'search', locale })
 }
 

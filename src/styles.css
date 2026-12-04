@@ -143,6 +143,7 @@ li:hover .history-remove, li:focus-within .history-remove { opacity: 1; }
 }
 .account-trigger svg { color: var(--accent); }
 .account-trigger:not(:disabled):hover { background: var(--raised); border-color: var(--quiet); }
+.account-trigger-label { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 .content { width: min(1072px, calc(100% - 84px)); margin-inline: auto; }
 .home-content { width: min(930px, calc(100% - 84px)); padding: clamp(32px, 8vh, 76px) 0 52px; }
 .hero {
@@ -456,6 +457,86 @@ li:hover .history-remove, li:focus-within .history-remove { opacity: 1; }
 .account-profile .button { justify-self: start; white-space: normal; text-align: start; }
 .account-message { margin-top: 12px; font-size: .875rem; }
 .account-error, .dialog .account-error { color: var(--error); }
+.name-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.profile-avatar {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; flex: 0 0 auto; overflow: hidden;
+  border-radius: 50%; background: var(--selected); color: var(--accent); font-size: .65rem; font-weight: 700;
+}
+.profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.profile-content { width: min(930px, calc(100% - 84px)); padding-block: clamp(24px, 5vw, 58px) 44px; }
+.profile-header {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: clamp(14px, 3vw, 24px);
+  padding: clamp(16px, 3vw, 30px); border: 1px solid var(--line); border-radius: 16px;
+  background: linear-gradient(118deg, var(--raised), var(--surface) 74%);
+}
+.profile-avatar-large {
+  width: clamp(55px, 8vw, 94px); height: clamp(55px, 8vw, 94px); font-size: clamp(1.1rem, 3vw, 2rem);
+  border: 1px solid var(--line);
+}
+.profile-identity h1, .profile-section-heading h2, .profile-content .empty-state h1 {
+  font-family: var(--display); font-weight: 400; letter-spacing: -.014em; line-height: 1.1;
+}
+.profile-identity h1 { font-size: clamp(2.3rem, 5vw, 4rem); overflow-wrap: anywhere; }
+:root[lang="ko"] .profile-identity h1 { font-size: clamp(1.65rem, 4vw, 3rem); }
+.profile-identity p { color: var(--muted); font-size: .88rem; margin-top: 5px; overflow-wrap: anywhere; }
+.profile-stats { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 21px; padding: 13px 1px; }
+.profile-stats > * { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: .85rem; min-height: 34px; }
+.profile-stats strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.profile-stats a:hover { color: var(--accent); }
+.profile-favorites { margin-top: 22px; }
+.profile-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.profile-section-heading h2, .profile-content .empty-state h1 { font-size: clamp(1.9rem, 4vw, 2.65rem); }
+.profile-content .empty-state h1 { margin-bottom: 6px; color: var(--text); }
+.profile-grid {
+  list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 17px clamp(9px, 2vw, 16px);
+}
+.profile-grid li { min-width: 0; }
+.profile-grid a { display: block; border-radius: 10px; }
+.profile-grid a:hover .movie-title { color: var(--accent); }
+.profile-rank {
+  position: absolute; top: 7px; left: 7px; min-width: 25px; min-height: 25px; display: grid; place-items: center;
+  border-radius: 6px; background: #101713e8; border: 1px solid #b4dbbb54; color: #eaf7e8; font-size: .78rem; font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.profile-film-year { font-size: .84rem; color: var(--quiet); }
+.profile-footer { border-top: 1px solid var(--line-soft); margin-top: 28px; padding-top: 17px; }
+.profile-footer p { margin-top: 8px; }
+.profile-photo-editor { display: flex; align-items: center; gap: 13px; }
+.profile-photo-editor .profile-avatar { width: 58px; height: 58px; font-size: 1.2rem; }
+.profile-photo-actions { flex: 1; min-width: 0; }
+.account-form .profile-photo-field input { width: 100%; font-size: .84rem; }
+.profile-photo-actions .text-link { border: none; background: transparent; padding: 7px 0 0; font-size: .85rem; }
+.profile-edit-footer { display: flex; justify-content: flex-end; }
+.profile-dialog { width: min(560px, calc(100% - 24px)); }
+.profile-top-editor { display: grid; gap: 12px; }
+.profile-film-search {
+  display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--surface);
+  border-radius: 8px; border: 1px solid var(--line); color: var(--muted);
+}
+.profile-film-search input { width: 100%; min-width: 0; min-height: 42px; color: var(--text); background: transparent; border: 0; }
+.profile-search-results { max-height: 245px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 6px; }
+.profile-search-results p { padding: 10px; font-size: .875rem; }
+.profile-search-results ul, .profile-order { list-style: none; padding: 0; margin: 0; }
+.profile-search-results button, .profile-order li {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px; border: 0; background: transparent; text-align: start;
+}
+.profile-search-results li + li, .profile-order li + li { border-top: 1px solid var(--line-soft); }
+.profile-search-results button:hover { background: var(--raised); }
+.profile-search-results button:focus-visible { outline-offset: -2px; }
+.profile-search-results .poster, .profile-order .poster { width: 28px; flex-shrink: 0; border-radius: 4px; }
+.profile-search-results .poster-fallback, .profile-order .poster-fallback { padding: 0; gap: 0; }
+.profile-search-results .poster-fallback span, .profile-order .poster-fallback span { display: none; }
+.profile-search-results .poster-fallback svg, .profile-order .poster-fallback svg { width: 14px; }
+.profile-edit-film-name { min-width: 0; flex: 1; font-size: .875rem; overflow-wrap: anywhere; }
+.profile-edit-film-name small, .profile-order-number { color: var(--quiet); }
+.profile-order-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.profile-order-header h3 { font-size: .94rem; }
+.profile-order-header > span { font-size: .81rem; color: var(--quiet); }
+.profile-order-number { width: 2ch; flex-shrink: 0; text-align: end; font-size: .78rem; font-variant-numeric: tabular-nums; }
+.profile-order-actions { display: flex; }
+.profile-order-actions .icon-button { width: 32px; height: 34px; }
+.profile-order-actions .icon-button:disabled, .profile-content .button:disabled, .profile-edit-footer .button:disabled { opacity: .45; }
 .import-dialog { width: min(720px, calc(100% - 24px)); }
 .import-upload, .import-progress, .import-summary { display: grid; gap: 14px; }
 .import-upload .primary { justify-self: start; }
@@ -555,6 +636,7 @@ li:hover .history-remove, li:focus-within .history-remove { opacity: 1; }
   .lookup-intro { margin-bottom: 32px; }
   .chat-content { padding-top: 22px; }
   .sticky-composer { padding-bottom: max(12px,env(safe-area-inset-bottom)); }
+  .profile-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 465px) {
   .import-dialog .dialog-inner { padding: 14px; }
@@ -565,7 +647,13 @@ li:hover .history-remove, li:focus-within .history-remove { opacity: 1; }
   .import-status { grid-column: 2; justify-self: start; }
   .import-row-actions, .import-search { margin-inline-start: 0; }
   .account-trigger { width: 36px; min-height: 36px; padding: 0; }
-  .account-trigger span, .topbar-actions:has(.account-trigger) .connection-badge { display: none; }
+  .account-trigger-label, .topbar-actions:has(.account-trigger) .connection-badge { display: none; }
+  .profile-trigger { width: auto; padding-inline: 6px; }
+  .profile-trigger .account-trigger-label { display: block; max-width: 74px; }
+  .profile-header { grid-template-columns: auto minmax(0, 1fr); }
+  .profile-header > .button { grid-column: 2; justify-self: start; }
+  .profile-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .profile-dialog .dialog-inner { padding: 14px; }
   .hero { min-height: 243px; background-position: 67% 27%; }
   .hero h1 { font-size: clamp(3.2rem, 12vw, 4.2rem); }
   .hero p { max-width: 255px; }

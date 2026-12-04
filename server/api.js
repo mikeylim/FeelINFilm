@@ -170,11 +170,12 @@ export async function handleApi(request, response) {
     if (request.method === 'GET' && pathname === '/api/films') {
       const query = searchParams.get('query')?.trim()
       const page = Number(searchParams.get('page') || 1)
+      const summaryOnly = searchParams.get('view') === 'summary'
       if (!query || query.length > 120 || !Number.isInteger(page) || page < 1 || page > 500) {
         throw new RequestError({ en: 'Enter a movie title of up to 120 characters.', ko: '영화 제목을 120자 이내로 입력해 주세요.', fr: 'Saisissez un titre de film de 120 caractères maximum.' }, 400)
       }
       requireTmdb()
-      return await replyWith(request, response, (emit, signal) => liveSearch(query, page, emit, signal, locale))
+      return await replyWith(request, response, (emit, signal) => liveSearch(query, page, emit, signal, locale, summaryOnly))
     }
     if (request.method === 'POST' && pathname === '/api/films/import') {
       const { rows } = (await requestBody(request)) || {}

@@ -2,6 +2,8 @@ import React, { useState } from 'react'
 import { useAccount } from './AccountState'
 import { useLanguage } from './Language'
 import { Modal } from './Modal'
+import { profileNames } from './profile-data'
+import { NameFields } from './ProfileIdentity'
 import { useWatchlist } from './WatchlistState'
 
 const titles = { signIn: 'Sign in', signUp: 'Create account', reset: 'Reset your password', password: 'Choose a new password', account: 'Account' }
@@ -14,13 +16,15 @@ const authErrors = {
   over_request_rate_limit: 'Too many attempts. Try again in a few minutes.'
 }
 
-export function AccountDialog({ onClose }) {
+export function AccountDialog({ onClose, profileName }) {
   const { t } = useLanguage()
   const { client: supabase, user, recovery, setRecovery, linkError, setLinkError } = useAccount()
   const { libraryError, libraryCanReload, librarySaving, reload } = useWatchlist()
   const [mode, setMode] = useState('signIn')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [first, setFirst] = useState('')
+  const [last, setLast] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -53,9 +57,14 @@ export function AccountDialog({ onClose }) {
     event.preventDefault()
     const login = { email: email.trim(), password }
     const redirect = `${window.location.origin}/`
+    const names = profileNames(first, last)
+    if (screen === 'signUp' && (!names.first_name || !names.last_name)) {
+      setError('Enter your first and last name.')
+      return
+    }
     await run(async () => {
       if (screen === 'signUp') {
-        const { data, error } = await supabase.auth.signUp({ ...login, options: { emailRedirectTo: redirect } })
+        const { data, error } = await supabase.auth.signUp({ ...login, options: { emailRedirectTo: redirect, data: names } })
         if (error) throw error
         if (data.session) onClose()
         else {
@@ -87,7 +96,7 @@ export function AccountDialog({ onClose }) {
     onClose()
   }
 
-  return <Modal title={t(titles[screen])} onClose={close}>
+  return <Modal title={screen === 'account' && profileName || t(titles[screen])} onClose={close}>
     {screen === 'account' ? <div className="account-profile">
       <p className="account-email">{user.email}</p>
       <p>{t('Your saved and watched films, viewing dates, and ratings are synced to your account.')}</p>
@@ -104,6 +113,7 @@ export function AccountDialog({ onClose }) {
       {screen === 'signUp' && <p>{t('Create an account to keep your film lists and ratings across devices.')}</p>}
       {screen === 'reset' && <p>{t('Enter the email you use to sign in.')}</p>}
       <form className="account-form" onSubmit={submit}>
+        {screen === 'signUp' && <NameFields first={first} last={last} setFirst={setFirst} setLast={setLast} />}
         {screen !== 'password' && <label>{t('Email address')}
           <input type="email" name="email" autoComplete="username" required value={email} onChange={event => setEmail(event.target.value)} />
         </label>}

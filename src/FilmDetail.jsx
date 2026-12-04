@@ -32,7 +32,7 @@ export function FilmDetail({ id, back, open, onSimilar, setTitle }) {
 
   const [backPath, backQuery] = back.split('?')
   const backLabel = backPath === '/lookup' ? 'lookup' : backPath === '/watchlist'
-    ? (new URLSearchParams(backQuery).get('tab') === 'watched' ? 'watched films' : 'watchlist') : 'movie chat'
+    ? (new URLSearchParams(backQuery).get('tab') === 'watched' ? 'watched films' : 'watchlist') : backPath === '/profile' ? 'profile' : 'movie chat'
   const backLink = <a className="back-link" href={back} onClick={event => open(event, back)}><ChevronLeft size={17} /> {t(`Back to ${backLabel}`)}</a>
 
   if (!film) return <div className="content detail-content">{backLink}

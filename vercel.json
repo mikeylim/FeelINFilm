@@ -12,6 +12,7 @@
   "rewrites": [
     { "source": "/lookup", "destination": "/index.html" },
     { "source": "/watchlist", "destination": "/index.html" },
+    { "source": "/profile", "destination": "/index.html" },
     { "source": "/movie/:id(\\d+)", "destination": "/index.html" }
   ]
 }

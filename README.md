@@ -15,7 +15,8 @@ FeelINFilm (FIF) helps you decide what to watch. Describe your mood, a film you 
 - **Search and sort your lists.** Filter Watchlist and Watched by title as you type. Use the direction button beside any sort in your lists, search results, or recommendations to flip the order. **Date watched** uses the viewing date. Films missing the selected score, date, or runtime appear last.
 - **List dates.** Watchlist and Watched record their own action timestamps. Each list displays the dates in your timezone and sorts by its action date. Older entries keep their original order after dated entries. Select **Already watched** on a card or detail page to log a film. Pick the day you saw it or close the dialog to leave the viewing date blank. You can also edit the date from the Watched list.
 - **Personal ratings.** Rate a film from 0.5 to 5 stars directly on its detail page. Rating adds the film to Watched. Your scores appear on film cards, and Watched can sort by **My rating**.
-- **Optional accounts.** Sign up with an email address and password to sync saved and watched films, viewing dates, and ratings across devices.
+- **Optional accounts.** Sign up with your name, email address, and password to sync saved and watched films, viewing dates, and ratings across devices.
+- **Private profile.** Open your profile from your name in the top bar, add a photo, and hand-pick and rank up to ten favorite films. The profile also links to Watched and Watchlist and shows your list and rating counts.
 - **CSV import.** Bring your WatchaPedia or Letterboxd lists into **Watched** and **Watchlist**. Preview automated matches and choose the right film when a title needs review.
 - **Browser-local preferences.** Switch between light and dark themes, reopen recent conversations, or dictate a prompt in a browser that supports speech recognition.
 - **English, Korean, and French.** Use the language selector in the top bar to switch the interface, sample prompts, voice input, and new replies. FeelINFilm requests film metadata from TMDB in the selected language. Saved chats keep their original text.
@@ -59,12 +60,12 @@ The server keeps provider credentials out of the browser bundle. Movie lookup re
 
 ## Set up accounts
 
-1. Create or select a Supabase project. Run the [film library migration](supabase/migrations/20261204000000_create_user_films.sql) in the project's SQL Editor, or apply it with `supabase db push` from a linked checkout. Supabase Auth manages user accounts and passwords. The library table uses row-level security to limit access to each account's own films.
+1. Create or select a Supabase project. Run the [film library migration](supabase/migrations/20261204000000_create_user_films.sql) and then the [profile migration](supabase/migrations/20261204000100_create_user_profiles.sql) in the project's SQL Editor, or apply the migrations with `supabase db push` from a linked checkout. For an existing installation with a working library, apply only the pending profile migration. Supabase Auth manages accounts and passwords. Row-level security restricts library and profile data to the account that owns it.
 2. Enable email and password signup and keep **Confirm email** enabled in Supabase Auth. Set **Site URL** to the deployed FeelINFilm origin. Allow the exact local URL, such as `http://127.0.0.1:5173/`, and each deployed URL you use for signup and password reset. [Auth redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
 3. Copy the project's URL and **publishable key** into `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env.local`. Add both to the Vercel build environment and redeploy for production. `VITE_` variables are public in the browser bundle. Use the publishable key for this app. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys)
 4. Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) in Supabase before offering public signup. Test email confirmation, sign-in, and password reset on the deployed origin.
 
-Guest lists and chat history stay in the browser. Account libraries load on sign-in and page reload.
+Guest lists and chat history stay in the browser. Account libraries and profiles load on sign-in and page reload. Existing users can add their name from **Edit profile**. Profile photos are resized in the browser and stored with the private profile.
 
 ## Import a CSV library
 

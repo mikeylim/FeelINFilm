@@ -11,6 +11,9 @@ import { FilmGuideIcon } from './FilmGuideIcon'
 import { Lookup } from './Lookup'
 import { FilmDetail } from './FilmDetail'
 import { Modal } from './Modal'
+import { Profile } from './Profile'
+import { ProfileAvatar } from './ProfileIdentity'
+import { useProfile } from './useProfile'
 import { isWatchedPath, watchedPath, Watchlist } from './Watchlist'
 import { WatchlistProvider, useWatchlist } from './WatchlistState'
 import { api, linkOut, morePrompt, movieTitle, movieYear, readPath, readStorage, requestRecommendations, saveStorage } from './utils'
@@ -22,6 +25,7 @@ function Sidebar({ path, open, close, expanded, newChat, threads, active, pick, 
   const watchlist = path.split('?')[0] === '/watchlist'
   const watched = isWatchedPath(path)
   const saved = watchlist && !watched
+  const chat = !lookup && !watchlist && path.split('?')[0] !== '/profile'
   return <>
     {expanded && <button className="sidebar-overlay" aria-label={t('Close navigation')} onClick={close} />}
     <aside className={`sidebar${expanded ? ' sidebar-open' : ''}`} aria-label={t('Main navigation')}>
@@ -34,7 +38,7 @@ function Sidebar({ path, open, close, expanded, newChat, threads, active, pick, 
       </div>
       <button className="new-chat" onClick={newChat}><Plus size={19} /> {t('New chat')}</button>
       <nav className="sidebar-nav">
-        <a className={lookup || watchlist ? 'nav-item' : 'nav-item selected'} aria-current={!lookup && !watchlist ? 'page' : undefined} href="/" onClick={event => open(event, '/')}><FilmGuideIcon /> {t('AI movie chat')}</a>
+        <a className={chat ? 'nav-item selected' : 'nav-item'} aria-current={chat ? 'page' : undefined} href="/" onClick={event => open(event, '/')}><FilmGuideIcon /> {t('AI movie chat')}</a>
         <a className={lookup ? 'nav-item selected' : 'nav-item'} aria-current={lookup ? 'page' : undefined} href="/lookup" onClick={event => open(event, '/lookup')}><Search size={18} /> {t('Movie lookup')}</a>
         <a className={watched ? 'nav-item selected' : 'nav-item'} aria-current={watched ? 'page' : undefined} href={watchedPath} onClick={event => open(event, watchedPath)}><Eye size={18} /> {t('Watched')}</a>
         <a className={saved ? 'nav-item selected' : 'nav-item'} aria-current={saved ? 'page' : undefined} href="/watchlist" onClick={event => open(event, '/watchlist')}><Bookmark size={18} /> {t('Watchlist')}</a>
@@ -87,7 +91,8 @@ function previouslyShown(messages) {
 
 function App() {
   const { locale, setLocale, t } = useLanguage()
-  const { user, enabled: accountsEnabled, loading: accountLoading, recovery, linkError } = useAccount()
+  const { client, user, enabled: accountsEnabled, loading: accountLoading, recovery, linkError } = useAccount()
+  const profile = useProfile(client, user)
   const { refresh, excludeWatched, watchedMovies, watchedById, libraryError, libraryCanReload, reload } = useWatchlist()
   const [path, setPath] = useState(readPath)
   const [returnPath, setReturnPath] = useState(() => window.history.state?.from || '/lookup')
@@ -116,6 +121,7 @@ function App() {
 
   const isLookup = path.startsWith('/lookup')
   const isWatchlist = path.split('?')[0] === '/watchlist'
+  const isProfile = path.split('?')[0] === '/profile'
   const watchedTab = isWatchedPath(path)
   const filmId = path.match(/^\/movie\/(\d+)(?:\?|$)/)?.[1]
   const lookupQuery = isLookup ? new URL(path, window.location.origin).searchParams.get('q') || '' : ''
@@ -152,9 +158,9 @@ function App() {
   }, [recovery, linkError])
 
   useEffect(() => {
-    const title = filmTitle || (isLookup ? t('Movie lookup') : watchedTab ? t('Watched') : isWatchlist ? t('Watchlist') : '')
+    const title = filmTitle || (isLookup ? t('Movie lookup') : watchedTab ? t('Watched') : isWatchlist ? t('Watchlist') : isProfile ? t('My profile') : '')
     document.title = title ? `${title} · FeelINFilm` : `FeelINFilm · ${t('Find your next film')}`
-  }, [isLookup, isWatchlist, watchedTab, filmTitle, t])
+  }, [isLookup, isWatchlist, isProfile, watchedTab, filmTitle, t])
 
   useEffect(() => {
     if (!expanded) return
@@ -289,7 +295,8 @@ function App() {
     sendTurn(id, messages, exclude)
   }
 
-  const label = filmId ? filmTitle || t('Film details') : isLookup ? t('Movie lookup') : watchedTab ? t('Watched') : isWatchlist ? t('Watchlist') : t('AI movie chat')
+  const label = filmId ? filmTitle || t('Film details') : isLookup ? t('Movie lookup') : watchedTab ? t('Watched') :
+    isWatchlist ? t('Watchlist') : isProfile ? t('My profile') : t('AI movie chat')
   const showAccount = accountsEnabled && (accountOpen || recovery || linkError)
   const live = providers?.gemini && providers?.tmdb
   const interrupted = !pending[activeId] && thread?.messages.at(-1)?.role === 'user'
@@ -308,7 +315,8 @@ function App() {
       <header className="topbar">
         <div className="topbar-title">
           <button className="icon-button mobile-menu" aria-label={t('Open navigation')} aria-expanded={expanded} onClick={() => setExpanded(true)}><Menu size={21} /></button>
-          {filmId ? <Film size={17} /> : isLookup ? <Search size={17} /> : watchedTab ? <Eye size={17} /> : isWatchlist ? <Bookmark size={17} /> : <FilmGuideIcon size={17} />}
+          {filmId ? <Film size={17} /> : isLookup ? <Search size={17} /> : watchedTab ? <Eye size={17} /> :
+            isWatchlist ? <Bookmark size={17} /> : isProfile ? <CircleUserRound size={17} /> : <FilmGuideIcon size={17} />}
           <span>{label}</span>
         </div>
         <div className="topbar-actions">
@@ -318,13 +326,18 @@ function App() {
           }}>
             {Object.entries(locales).map(([code, { label }]) => <option key={code} value={code} lang={code}>{label}</option>)}
           </select>
-          {providers && !isWatchlist && <button className="connection-badge" onClick={() => setAboutOpen(true)}>
+          {providers && !isWatchlist && !isProfile && <button className="connection-badge" onClick={() => setAboutOpen(true)}>
             {((isLookup || filmId) ? providers.tmdb : live) && <i aria-hidden="true" />}
             {isLookup || filmId ? providers.tmdb ? 'TMDB' : t('Setup needed') : live ? 'Gemini' : t('Setup needed')}
           </button>}
-          {accountsEnabled && <button type="button" className="account-trigger" aria-label={t(user ? 'Account' : 'Sign in')}
+          {user ? <a className="account-trigger profile-trigger" href="/profile" aria-current={isProfile ? 'page' : undefined}
+            aria-label={profile.name ? t('Open profile for {name}', { name: profile.name }) : t('My profile')}
+            onClick={event => open(event, '/profile')}>
+            <ProfileAvatar avatar={profile.avatar} first={profile.first_name} last={profile.last_name} />
+            <span className="account-trigger-label">{profile.name || t('My profile')}</span>
+          </a> : accountsEnabled && <button type="button" className="account-trigger" aria-label={t('Sign in')}
             disabled={accountLoading} onClick={() => setAccountOpen(true)}>
-            <CircleUserRound size={18} aria-hidden="true" /> <span>{t(user ? 'Account' : 'Sign in')}</span>
+            <CircleUserRound size={18} aria-hidden="true" /> <span className="account-trigger-label">{t('Sign in')}</span>
           </button>}
         </div>
       </header>
@@ -340,6 +353,7 @@ function App() {
           isLookup ? <Lookup key={`${lookupQuery}:${locale}`} query={lookupQuery} onSearch={query => navigate(query ? `/lookup?${new URLSearchParams({ q: query })}` : '/lookup')}
             open={open} /> :
             isWatchlist ? <Watchlist key={watchedTab ? 'watched' : 'saved'} watched={watchedTab} open={open} onSignIn={() => setAccountOpen(true)} /> :
+            isProfile ? <Profile key={user?.id || 'guest'} profile={profile} open={open} onSignIn={() => setAccountOpen(true)} onSignOut={() => navigate('/')} /> :
             <Chat thread={thread} pending={pending[activeId]} draft={draft} setDraft={setDraft} submit={submit}
               selectedFilms={selectedFilms} toggleChatFilm={toggleChatFilm}
               retry={retry} stop={() => requests.current.get(activeId)?.abort()} error={chatError} onFocusRef={focusComposer}
@@ -347,7 +361,7 @@ function App() {
       </main>
     </div>
     {aboutOpen && <About providers={providers} onClose={() => setAboutOpen(false)} />}
-    {showAccount && <AccountDialog onClose={() => setAccountOpen(false)} />}
+    {showAccount && <AccountDialog profileName={profile.name} onClose={() => setAccountOpen(false)} />}
   </div>
 }
 
