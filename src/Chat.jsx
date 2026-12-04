@@ -44,14 +44,14 @@ function FilmChips({ films, onRemove, open }) {
   </div>
 }
 
-function Composer({ draft, setDraft, onSend, stop, busy, onFocusRef, active, selectedFilms, toggleChatFilm }) {
+function Composer({ draft, setDraft, onSend, stop, busy, savingReply, sendDisabled, onFocusRef, active, selectedFilms, toggleChatFilm }) {
   const { locale, t } = useLanguage()
   const textarea = useRef(null)
   const recognizer = useRef(null)
   const [listening, setListening] = useState(false)
   const [voiceStatus, setVoiceStatus] = useState('')
   const { watchedMovies, excludeWatched, setExcludeWatched } = useWatchlist()
-  const submit = () => { if (!busy && draft.trim()) onSend(draft) }
+  const submit = () => { if (!busy && !sendDisabled && draft.trim()) onSend(draft) }
   const placeholder = selectedFilms.length ? 'Ask about the selected films…'
     : active ? 'Ask for more movies or narrow your picks…' : 'Describe a mood, a movie you love, or what you want to watch…'
   useEffect(() => {
@@ -137,20 +137,24 @@ function Composer({ draft, setDraft, onSend, stop, busy, onFocusRef, active, sel
           title={t(listening ? 'Stop listening' : 'Use voice input')} aria-label={t(listening ? 'Stop listening' : 'Use voice input')} aria-pressed={listening}>
           {listening ? <MicOff size={18} /> : <Mic size={18} />}
         </button>
-        {busy ? <button type="button" className="send-button" onClick={stop} aria-label={t('Stop reply')} title={t('Stop reply')}><Square size={14} fill="currentColor" /></button> :
-          <button type="submit" className="send-button" disabled={!draft.trim()} aria-label={t('Send movie request')} title={t('Send movie request')}><ArrowUp size={20} strokeWidth={2.4} /></button>}
+        {busy && !savingReply ? <button type="button" className="send-button" onClick={stop} aria-label={t('Stop reply')} title={t('Stop reply')}><Square size={14} fill="currentColor" /></button> :
+          <button type="submit" className="send-button" disabled={busy || sendDisabled || !draft.trim()}
+            aria-label={t('Send movie request')} title={t('Send movie request')}><ArrowUp size={20} strokeWidth={2.4} /></button>}
       </div>
     </form>
   </div>
 }
 
 const progress = {
+  saving: 'Saving your message',
+  savingReply: 'Saving your reply',
   backup: 'Taking another pass at your recommendations',
   matching: 'Verifying film matches',
   ratings: 'Loading film ratings'
 }
 
-export function Chat({ thread, pending, draft, setDraft, submit, retry, stop, error, onFocusRef, onMore, open, selectedFilms, toggleChatFilm }) {
+export function Chat({ thread, pending, draft, setDraft, submit, retry, retryLabel, stop, error, onFocusRef, onMore, open,
+  selectedFilms, toggleChatFilm, sendDisabled }) {
   const { locale, t } = useLanguage()
   const savedMessages = thread?.messages || []
   const messages = pending?.reply ? [...savedMessages, pending.reply] : savedMessages
@@ -220,7 +224,8 @@ export function Chat({ thread, pending, draft, setDraft, submit, retry, stop, er
   }
 
   const status = progress[pending?.stage] || (latestPrompt?.films?.length ? 'Looking at the selected films' : 'Curating your film recommendations')
-  const composer = <Composer draft={draft} setDraft={setDraft} onSend={submit} stop={stop} busy={busy} onFocusRef={onFocusRef} active={active}
+  const composer = <Composer draft={draft} setDraft={setDraft} onSend={submit} stop={stop} busy={busy}
+    savingReply={pending?.stage === 'savingReply'} sendDisabled={sendDisabled} onFocusRef={onFocusRef} active={active}
     selectedFilms={selectedFilms} toggleChatFilm={toggleChatFilm} />
   return active ? <div className="content chat-content">
     <h1 className="sr-only">{t('Movie recommendation chat')}</h1>
@@ -242,14 +247,16 @@ export function Chat({ thread, pending, draft, setDraft, submit, retry, stop, er
           {message === pending?.reply && <p className="chat-progress" role="status">
             {t(pending.stage === 'ratings' ? 'Loading film ratings…' : 'Verifying more film matches…')}
           </p>}
-          {index === messages.length - 1 && !busy && !selectedFilms.length && message.source !== 'academy' && ((message.movies?.length || 0) > 0 || message.followUps?.length > 0) &&
+          {index === messages.length - 1 && !busy && !sendDisabled && !selectedFilms.length && message.source !== 'academy' && ((message.movies?.length || 0) > 0 || message.followUps?.length > 0) &&
             <div className="followups">
               {message.movies?.length > 0 && <button className="prompt-chip more-picks" onClick={onMore}><Plus size={16} /> {t('More picks')}</button>}
               {message.followUps?.map((text, index) => <button key={`${index}-${text}`} className="prompt-chip" lang={message.locale} onClick={() => submit(text)}>{text}</button>)}
             </div>}
         </section>)}
       {busy && !pending.reply && <div ref={turnStatus} className="assistant-identity thinking" role="status"><span><FilmGuideIcon /></span> {t(status)}<span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span></div>}
-      {error && <div ref={turnStatus} className="chat-error" role="alert"><p>{error}</p><button className="button secondary" onClick={retry}>{t('Try again')}</button></div>}
+      {error && <div ref={turnStatus} className="chat-error" role="alert"><p>{error}</p>
+        {retry && <button className="button secondary" onClick={retry}>{t(retryLabel)}</button>}
+      </div>}
     </div>
     <div className="sticky-composer" ref={composerArea}>{composer}</div>
   </div> : <div className="content home-content">

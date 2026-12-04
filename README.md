@@ -16,9 +16,10 @@ FeelINFilm (FIF) helps you decide what to watch. Describe your mood, a film you 
 - **List dates.** Watchlist and Watched record their own action timestamps. Each list displays the dates in your timezone and sorts by its action date. Older entries keep their original order after dated entries. Select **Already watched** on a card or detail page to log a film. Pick the day you saw it or close the dialog to leave the viewing date blank. You can also edit the date from the Watched list.
 - **Personal ratings.** Rate a film from 0.5 to 5 stars directly on its detail page. Rating adds the film to Watched. Your scores appear on film cards, and Watched can sort by **My rating**.
 - **Optional accounts.** Sign up with your name, email address, and password to sync saved and watched films, viewing dates, and ratings across devices.
+- **Account chat history.** Conversations started while signed in save to your account, including prompts, replies, recommended films, and film attachments. Reopen them from **Recent chats** on another device or use **More chats** to see older conversations. Deleting a chat there removes its contents from your account.
 - **Private profile.** Open your profile from your name in the top bar, add a photo, and hand-pick and rank up to ten favorite films. The profile also links to Watched and Watchlist and shows your list and rating counts.
 - **CSV import.** Bring your WatchaPedia or Letterboxd lists into **Watched** and **Watchlist**. Preview automated matches and choose the right film when a title needs review.
-- **Browser-local preferences.** Switch between light and dark themes, reopen recent conversations, or dictate a prompt in a browser that supports speech recognition.
+- **Browser-local preferences.** Switch between light and dark themes, reopen recent guest conversations, or dictate a prompt in a browser that supports speech recognition.
 - **English, Korean, and French.** Use the language selector in the top bar to switch the interface, sample prompts, voice input, and new replies. FeelINFilm requests film metadata from TMDB in the selected language. Saved chats keep their original text.
 
 ## Quick start
@@ -60,12 +61,12 @@ The server keeps provider credentials out of the browser bundle. Movie lookup re
 
 ## Set up accounts
 
-1. Create or select a Supabase project. Run the [film library migration](supabase/migrations/20261204000000_create_user_films.sql) and then the [profile migration](supabase/migrations/20261204000100_create_user_profiles.sql) in the project's SQL Editor, or apply the migrations with `supabase db push` from a linked checkout. For an existing installation with a working library, apply only the pending profile migration. Supabase Auth manages accounts and passwords. Row-level security restricts library and profile data to the account that owns it.
+1. Create or select a Supabase project. In the project's SQL Editor, run the pending migrations in order: [film library](supabase/migrations/20261204000000_create_user_films.sql), [profiles](supabase/migrations/20261204000100_create_user_profiles.sql), and [chat history](supabase/migrations/20261204000200_create_user_chats.sql). You can also apply them with `supabase db push` from a linked checkout. Supabase Auth manages accounts and passwords. Row-level security restricts library, profile, and chat data to the account that owns it.
 2. Enable email and password signup and keep **Confirm email** enabled in Supabase Auth. Set **Site URL** to the deployed FeelINFilm origin. Allow the exact local URL, such as `http://127.0.0.1:5173/`, and each deployed URL you use for signup and password reset. [Auth redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
 3. Copy the project's URL and **publishable key** into `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env.local`. Add both to the Vercel build environment and redeploy for production. `VITE_` variables are public in the browser bundle. Use the publishable key for this app. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys)
 4. Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) in Supabase before offering public signup. Test email confirmation, sign-in, and password reset on the deployed origin.
 
-Guest lists and chat history stay in the browser. Account libraries and profiles load on sign-in and page reload. Existing users can add their name from **Edit profile**. Profile photos are resized in the browser and stored with the private profile.
+Guest lists and existing browser-local conversations stay in the browser. Account libraries, profiles, and recent chats load on sign-in and page reload. Existing users can add their name from **Edit profile**. Profile photos are resized in the browser and stored with the private profile.
 
 ## Import a CSV library
 
@@ -83,7 +84,7 @@ Public IMDb, Rotten Tomatoes, and Letterboxd scores load in batches on both film
 - “Recommend three Japanese films directed by Akira Kurosawa in the 1950s.”
 - “Which films won Oscars at the 2020 ceremony?”
 
-When you send a prompt, the server sends the current conversation and any films attached to its messages to Gemini to generate the reply. With **Exclude watched films** enabled, the server also sends recent watched titles to Gemini and filters new recommendations against your active watched list. The app stores up to 15 recent chats in this browser. When you browse as a guest, localhost and your Vercel site each have their own local lists. Voice input fills the composer for review before sending. Speech recognition and microphone access depend on the browser.
+When you send a prompt, the server sends recent context from the conversation and any film attachments in that context to Gemini. With **Exclude watched films** enabled, the server also sends recent watched titles to Gemini and filters new recommendations against your active watched list. Signed-in users can reopen complete saved conversations. When you browse as a guest, the app keeps up to 15 recent chats in that browser and each site origin has its own local lists. Voice input fills the composer for review before sending. Speech recognition and microphone access depend on the browser.
 
 ## Build and serve
 

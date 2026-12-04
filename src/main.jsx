@@ -13,14 +13,16 @@ import { FilmDetail } from './FilmDetail'
 import { Modal } from './Modal'
 import { Profile } from './Profile'
 import { ProfileAvatar } from './ProfileIdentity'
+import { deleteSavedChat, saveChatTurn, useChatHistory } from './useChatHistory'
 import { useProfile } from './useProfile'
 import { isWatchedPath, watchedPath, Watchlist } from './Watchlist'
 import { WatchlistProvider, useWatchlist } from './WatchlistState'
 import { api, linkOut, morePrompt, movieTitle, movieYear, readPath, readStorage, requestRecommendations, saveStorage } from './utils'
 import './styles.css'
 
-function Sidebar({ path, open, close, expanded, newChat, threads, active, pick, remove, theme, toggleTheme, onAbout }) {
+function Sidebar({ path, open, close, expanded, newChat, history, active, pick, remove, deleting, historyNotice, theme, toggleTheme, onAbout }) {
   const { t } = useLanguage()
+  const { threads, list, loadMore } = history
   const lookup = path.startsWith('/lookup')
   const watchlist = path.split('?')[0] === '/watchlist'
   const watched = isWatchedPath(path)
@@ -47,8 +49,15 @@ function Sidebar({ path, open, close, expanded, newChat, threads, active, pick, 
         <h2>{t('Recent chats')}</h2>
         {threads.length ? <ul>{threads.map(thread => <li key={thread.id}>
           <button className={thread.id === active && path === '/' ? 'history-link history-active' : 'history-link'} title={thread.title} onClick={() => pick(thread.id)}><History size={15} /><span>{thread.title}</span></button>
-          <button className="history-remove icon-button" title={t('Delete chat')} aria-label={t('Delete chat {title}', { title: thread.title })} onClick={() => remove(thread.id)}><X size={14} /></button>
-        </li>)}</ul> : <p className="history-empty">{t('Your chats will appear here.')}</p>}
+          <button className="history-remove icon-button" title={t('Delete chat')} aria-label={t('Delete chat {title}', { title: thread.title })}
+            disabled={deleting.has(thread.id)} onClick={() => remove(thread.id)}><X size={14} /></button>
+        </li>)}</ul> : !list.loading && !list.error && <p className="history-empty">{t('Your chats will appear here.')}</p>}
+        {list.loading && <p className="history-empty" role="status">{t('Loading chats…')}</p>}
+        {list.error && <p className="history-empty" role="alert">{t('Chat history couldn’t be loaded.')}</p>}
+        {historyNotice && <p className="history-empty" role="alert">{t(historyNotice)}</p>}
+        {!list.loading && (list.cursor || list.error) && <button type="button" className="nav-item history-more" onClick={loadMore}>
+          {t(list.error ? 'Try again' : 'More chats')}
+        </button>}
       </section>
       <div className="sidebar-footer">
         <button className="nav-item theme-toggle" onClick={toggleTheme} aria-label={theme === 'dark' ? t('Switch to light mode') : t('Switch to dark mode')}>
@@ -71,7 +80,7 @@ function About({ providers, onClose }) {
       <div><dt>{t('OMDb ratings and awards')}</dt><dd>{providers.omdb ? t('Configured') : t('Optional key')}</dd></div>
       <div><dt>{t('MDBList scores')}</dt><dd>{providers.mdblist ? t('Configured') : t('Optional key')}</dd></div>
     </dl>}
-    <p>{t('Chats stay in this browser. Guest film lists are saved on this device. Signed-in lists and ratings sync to your account.')}</p>
+    <p>{t('Guest chats and film lists stay in this browser. When you sign in, new chats, film lists, and ratings sync to your account.')}</p>
     <p>{t('Gemini receives the current conversation, films added to chat, and recent watched titles when you exclude watched films.')}</p>
     <div className="credits">
       <a href="https://www.themoviedb.org" {...linkOut}><img width="49" src="/tmdb.svg" alt="TMDB" /></a>
@@ -89,22 +98,19 @@ function previouslyShown(messages) {
   return [...new Map(movies.map(({ id, title }) => [id, { id, title }])).values()].slice(-75)
 }
 
-function App() {
+function App({ path, setPath, returnPath, setReturnPath }) {
   const { locale, setLocale, t } = useLanguage()
   const { client, user, enabled: accountsEnabled, loading: accountLoading, recovery, linkError } = useAccount()
   const profile = useProfile(client, user)
   const { refresh, excludeWatched, watchedMovies, watchedById, libraryError, libraryCanReload, reload } = useWatchlist()
-  const [path, setPath] = useState(readPath)
-  const [returnPath, setReturnPath] = useState(() => window.history.state?.from || '/lookup')
   const [filmTitle, setFilmTitle] = useState('')
   const [theme, setTheme] = useState(() => readStorage('theme', 'dark') === 'light' ? 'light' : 'dark')
-  const [threads, setThreads] = useState(() => {
-    const saved = readStorage('chats', [])
-    return Array.isArray(saved) ? saved : []
-  })
+  const activeKey = user ? `active.${user.id}` : 'active'
   const [activeId, setActiveId] = useState(() => {
-    const id = readStorage('active', '', 'sessionStorage')
-    const saved = threads.find(item => item.id === id)
+    const id = readStorage(activeKey, '', 'sessionStorage')
+    if (user) return id
+    const local = readStorage('chats', [])
+    const saved = Array.isArray(local) && local.find(item => item.id === id)
     const replies = saved?.messages.filter(message => message.role === 'assistant') || []
     return replies.length && replies.every(message => message.source === 'preview') ? '' : id
   })
@@ -112,12 +118,20 @@ function App() {
   const [selectedFilms, setSelectedFilms] = useState([])
   const [pending, setPending] = useState({})
   const [errors, setErrors] = useState({})
+  const [syncIssues, setSyncIssues] = useState({})
+  const [syncing, setSyncing] = useState({})
+  const [deleting, setDeleting] = useState(new Set())
+  const [historyNotice, setHistoryNotice] = useState('')
   const [providers, setProviders] = useState(null)
   const [aboutOpen, setAboutOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const focusComposer = useRef(null)
+  const activeChat = useRef(activeId)
   const requests = useRef(new Map())
+  const [session] = useState(() => new AbortController())
+  const history = useChatHistory(client, user?.id, activeId)
+  const { thread, putThread, forgetThread, reopenThread, isRemoved, threadStatus } = history
 
   const isLookup = path.startsWith('/lookup')
   const isWatchlist = path.split('?')[0] === '/watchlist'
@@ -125,7 +139,11 @@ function App() {
   const watchedTab = isWatchedPath(path)
   const filmId = path.match(/^\/movie\/(\d+)(?:\?|$)/)?.[1]
   const lookupQuery = isLookup ? new URL(path, window.location.origin).searchParams.get('q') || '' : ''
-  const thread = threads.find(item => item.id === activeId)
+
+  useEffect(() => () => {
+    session.abort()
+    for (const request of requests.current.values()) request.abort()
+  }, [session])
 
   useEffect(() => {
     const pop = () => {
@@ -137,7 +155,7 @@ function App() {
     }
     window.addEventListener('popstate', pop)
     return () => window.removeEventListener('popstate', pop)
-  }, [])
+  }, [setPath, setReturnPath])
 
   useEffect(() => {
     const abort = new AbortController()
@@ -151,8 +169,8 @@ function App() {
     saveStorage('theme', theme)
   }, [theme])
 
-  useEffect(() => { saveStorage('chats', threads) }, [threads])
-  useEffect(() => { saveStorage('active', activeId, 'sessionStorage') }, [activeId])
+  useEffect(() => { saveStorage(activeKey, activeId, 'sessionStorage') }, [activeKey, activeId])
+  useEffect(() => { activeChat.current = activeId }, [activeId])
   useEffect(() => {
     if (recovery || linkError) setAccountOpen(true)
   }, [recovery, linkError])
@@ -200,13 +218,27 @@ function App() {
     requestAnimationFrame(() => focusComposer.current?.())
   }
 
-  function removeChat(id) {
-    requests.current.get(id)?.abort()
-    setThreads(items => items.filter(item => item.id !== id))
-    if (id === activeId) {
-      setActiveId('')
-      setDraft('')
-      setSelectedFilms([])
+  async function removeChat(id) {
+    if (deleting.has(id)) return
+    setHistoryNotice('')
+    setDeleting(items => new Set([...items, id]))
+    try {
+      await deleteSavedChat(client, user?.id, id)
+      requests.current.get(id)?.abort()
+      requests.current.delete(id)
+      forgetThread(id)
+      setPending(({ [id]: _, ...remaining }) => remaining)
+      setErrors(({ [id]: _, ...remaining }) => remaining)
+      setSyncIssues(({ [id]: _, ...remaining }) => remaining)
+      setActiveId(current => current === id ? '' : current)
+      if (activeChat.current === id) {
+        setDraft('')
+        setSelectedFilms([])
+      }
+    } catch {
+      setHistoryNotice('The chat couldn’t be deleted. Try again.')
+    } finally {
+      setDeleting(items => new Set([...items].filter(value => value !== id)))
     }
   }
 
@@ -218,12 +250,48 @@ function App() {
       }]))
   }
 
-  async function sendTurn(id, messages, excluded) {
+  async function persistTurn(chat, previousPrompt, reply, retrySave) {
+    if (!user) return true
+    const id = chat.id
+    setSyncing(values => ({ ...values, [id]: true }))
+    setSyncIssues(values => ({ ...values, [id]: null }))
+    try {
+      const saved = await saveChatTurn(client, user.id, chat, previousPrompt, reply, session.signal)
+      if (session.signal.aborted || isRemoved(id)) return false
+      if (!saved) {
+        reopenThread(id)
+        if (!reply && activeChat.current === id) {
+          const prompt = chat.messages.at(-1)
+          setDraft(current => current || prompt.text)
+          setSelectedFilms(current => current.length ? current : prompt.films || [])
+        }
+        setErrors(values => ({ ...values, [id]: { message: t('This chat changed in another session. The latest version was loaded.'), retry: false } }))
+      }
+      return saved
+    } catch {
+      if (!session.signal.aborted && !isRemoved(id)) {
+        setSyncIssues(values => ({
+          ...values, [id]: { message: reply ? 'Your reply couldn’t be saved to your account.' : 'Your message couldn’t be saved to your account.', retry: retrySave }
+        }))
+      }
+      return false
+    } finally {
+      if (!session.signal.aborted) setSyncing(values => ({ ...values, [id]: false }))
+    }
+  }
+
+  function persistReply(chat, previousPrompt, reply) {
+    return persistTurn(chat, previousPrompt, reply, () => persistReply(chat, previousPrompt, reply))
+  }
+
+  async function sendTurn(chat, excluded, previousPrompt) {
+    const { id, messages } = chat
     if (requests.current.has(id)) return
     const controller = new AbortController()
     const replyId = crypto.randomUUID()
     requests.current.set(id, controller)
-    setPending(values => ({ ...values, [id]: { stage: 'gemini' } }))
+    const alive = () => !session.signal.aborted && requests.current.get(id) === controller
+    setPending(values => ({ ...values, [id]: { stage: user ? 'saving' : 'gemini' } }))
     setErrors(values => ({ ...values, [id]: null }))
     const liveHistory = messages.filter(message => message.source !== 'preview')
     const criteria = liveHistory.findLast(message => message.role === 'assistant')?.criteria
@@ -243,17 +311,23 @@ function App() {
         return year ? `${title} (${year})` : title
       })
     } : undefined
-    const storeReply = result => {
+    const storeReply = async result => {
+      if (!alive()) return
+      const reply = { ...result, id: replyId, role: 'assistant' }
       refresh(result.movies || [])
-      setThreads(items => items.map(item => item.id === id ? {
-        ...item, messages: [...item.messages, { ...result, id: replyId, role: 'assistant' }]
-      } : item))
+      putThread({ ...chat, messages: [...messages, reply] }, false)
+      setPending(values => ({ ...values, [id]: { stage: 'savingReply' } }))
+      await persistReply(chat, previousPrompt, reply)
     }
     let partial
     try {
+      if (!(await persistTurn(chat, previousPrompt, null, () => sendTurn(chat, excluded, previousPrompt))) || !alive()) return
+      controller.signal.throwIfAborted()
+      setPending(values => ({ ...values, [id]: { stage: 'gemini' } }))
       const result = await requestRecommendations({
         messages: context, exclude: excluded, watched, criteria, lockCriteria: Boolean(criteria && messages.at(-1).display)
       }, controller.signal, event => {
+        if (!alive()) return
         if (event.type === 'stage') setPending(values => ({ ...values, [id]: { ...values[id], stage: event.stage } }))
         if (event.type === 'cards') {
           partial = event.result
@@ -261,55 +335,64 @@ function App() {
           setPending(values => ({ ...values, [id]: { ...values[id], reply } }))
         }
       }, locale)
-      storeReply(result)
+      await storeReply(result)
     } catch (error) {
-      if (partial) storeReply(partial)
+      if (!alive()) return
+      if (partial) await storeReply(partial)
       else setErrors(values => ({ ...values, [id]: { message: controller.signal.aborted ? t('Reply stopped.') : error.message, excluded } }))
     } finally {
-      requests.current.delete(id)
-      setPending(values => {
-        const next = { ...values }
-        delete next[id]
-        return next
-      })
+      if (alive()) {
+        requests.current.delete(id)
+        setPending(values => {
+          const next = { ...values }
+          delete next[id]
+          return next
+        })
+      }
     }
   }
 
   function submit(text, { fresh = false, more = false } = {}) {
     const prompt = text.trim().slice(0, 1600)
     const current = fresh ? undefined : thread
-    if (!prompt || (current && requests.current.has(current.id))) return
+    if (!prompt || accountLoading || (!fresh && threadStatus) ||
+      (current && (requests.current.has(current.id) || syncIssues[current.id] || syncing[current.id] || deleting.has(current.id)))) return
     const id = current?.id || crypto.randomUUID()
     const previous = current?.messages || []
-    // An unsent server response has no model turn. A new prompt replaces the failed turn.
+    const previousPrompt = previous.findLast(message => message.role === 'user')?.id || null
+    // A new prompt replaces the unanswered turn in the same position.
     const completed = previous.at(-1)?.role === 'user' ? previous.slice(0, -1) : previous
     const films = !fresh && selectedFilms.length ? selectedFilms : undefined
     const messages = [...completed, { id: crypto.randomUUID(), role: 'user', text: prompt, films, display: more ? 'Show me more picks' : undefined }]
     const nextThread = { id, title: current?.title || prompt, messages }
     const exclude = more ? previouslyShown(completed) : []
-    setThreads(items => [nextThread, ...items.filter(item => item.id !== id)].slice(0, 15))
+    putThread(nextThread)
     setActiveId(id)
     setDraft('')
     setSelectedFilms([])
     navigate('/')
-    sendTurn(id, messages, exclude)
+    sendTurn(nextThread, exclude, previousPrompt)
   }
 
   const label = filmId ? filmTitle || t('Film details') : isLookup ? t('Movie lookup') : watchedTab ? t('Watched') :
     isWatchlist ? t('Watchlist') : isProfile ? t('My profile') : t('AI movie chat')
   const showAccount = accountsEnabled && (accountOpen || recovery || linkError)
   const live = providers?.gemini && providers?.tmdb
-  const interrupted = !pending[activeId] && thread?.messages.at(-1)?.role === 'user'
-  const chatError = errors[activeId]?.message || (interrupted ? t('The last reply was interrupted.') : '')
+  const interrupted = !pending[activeId] && thread?.messages?.at(-1)?.role === 'user'
+  const syncIssue = syncIssues[activeId]
+  const chatError = syncIssue ? t(syncIssue.message) : errors[activeId]?.message ||
+    (interrupted && !syncing[activeId] ? t('The last reply was interrupted.') : '')
   const retry = () => {
-    if (!thread) return
+    if (!thread || syncing[activeId] || deleting.has(activeId)) return
+    if (syncIssue) return syncIssue.retry()
     const excluded = errors[activeId]?.excluded ||
       (thread.messages.at(-1)?.display ? previouslyShown(thread.messages) : [])
-    sendTurn(activeId, thread.messages, excluded)
+    sendTurn(thread, excluded, thread.messages.at(-3)?.id || null)
   }
   return <div className="app-shell">
     <Sidebar path={filmId ? returnPath : path} open={open} close={() => setExpanded(false)} expanded={expanded} newChat={newChat}
-      threads={threads} active={activeId} pick={pickChat} remove={removeChat} theme={theme}
+      history={accountLoading ? { threads: [], list: { loading: true } } : history}
+      active={activeId} pick={pickChat} remove={removeChat} deleting={deleting} historyNotice={historyNotice} theme={theme}
       toggleTheme={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} onAbout={() => { setExpanded(false); setAboutOpen(true) }} />
     <div className="main-panel">
       <header className="topbar">
@@ -354,9 +437,18 @@ function App() {
             open={open} /> :
             isWatchlist ? <Watchlist key={watchedTab ? 'watched' : 'saved'} watched={watchedTab} open={open} onSignIn={() => setAccountOpen(true)} /> :
             isProfile ? <Profile key={user?.id || 'guest'} profile={profile} open={open} onSignIn={() => setAccountOpen(true)} onSignOut={() => navigate('/')} /> :
+            accountLoading || threadStatus === 'loading' ? <div className="lookup-loading" role="status">{t('Loading chats…')}</div> :
+            threadStatus ? <div className="content chat-content"><div className="empty-state" role="alert">
+              <p>{t(threadStatus === 'missing' ? 'This chat is no longer available.' : 'This chat couldn’t be loaded.')}</p>
+              <button type="button" className="button secondary" onClick={threadStatus === 'missing' ? newChat : () => reopenThread(activeId)}>
+                {t(threadStatus === 'missing' ? 'New chat' : 'Try again')}
+              </button>
+            </div></div> :
             <Chat thread={thread} pending={pending[activeId]} draft={draft} setDraft={setDraft} submit={submit}
               selectedFilms={selectedFilms} toggleChatFilm={toggleChatFilm}
-              retry={retry} stop={() => requests.current.get(activeId)?.abort()} error={chatError} onFocusRef={focusComposer}
+              retry={errors[activeId]?.retry === false ? undefined : retry} retryLabel={syncIssue ? 'Retry saving' : 'Try again'}
+              sendDisabled={Boolean(syncIssue || syncing[activeId] || deleting.has(activeId))}
+              stop={() => requests.current.get(activeId)?.abort()} error={chatError} onFocusRef={focusComposer}
               onMore={() => submit(t(morePrompt), { more: true })} open={open} />}
       </main>
     </div>
@@ -365,6 +457,13 @@ function App() {
   </div>
 }
 
+function AccountScopedApp() {
+  const { user } = useAccount()
+  const [path, setPath] = useState(readPath)
+  const [returnPath, setReturnPath] = useState(() => window.history.state?.from || '/lookup')
+  return <App key={user?.id || 'guest'} path={path} setPath={setPath} returnPath={returnPath} setReturnPath={setReturnPath} />
+}
+
 createRoot(document.getElementById('root')).render(
-  <LanguageProvider><AccountProvider><WatchlistProvider><App /></WatchlistProvider></AccountProvider></LanguageProvider>
+  <LanguageProvider><AccountProvider><WatchlistProvider><AccountScopedApp /></WatchlistProvider></AccountProvider></LanguageProvider>
 )
