@@ -62,11 +62,11 @@ export function Ratings({ movie, detailed = false }) {
 
 export function WatchlistButton({ movie, overlay = false }) {
   const { locale, t } = useLanguage()
-  const { savedIds, toggle } = useWatchlist()
+  const { savedIds, toggle, actionsDisabled } = useWatchlist()
   const saved = savedIds.has(movie.id)
   const action = t(saved ? 'Remove {title} from watchlist' : 'Save {title} to watchlist', { title: movieTitle(movie, locale) })
   const style = overlay ? 'movie-save' : 'button detail-secondary watchlist-action'
-  return <button type="button" className={`${style}${saved ? ' is-saved' : ''}`} aria-label={action} title={action}
+  return <button type="button" className={`${style}${saved ? ' is-saved' : ''}`} aria-label={action} title={action} disabled={actionsDisabled}
     onClick={() => toggle(movie)}>
     <Bookmark size={16} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" />
     {!overlay && t(saved ? 'In watchlist' : 'Save to watchlist')}
@@ -75,7 +75,7 @@ export function WatchlistButton({ movie, overlay = false }) {
 
 export function WatchedButton({ movie, overlay = false, removeDirectly = false }) {
   const { locale, t } = useLanguage()
-  const { watchedById, toggleWatched } = useWatchlist()
+  const { watchedById, toggleWatched, actionsDisabled } = useWatchlist()
   const [editor, setEditor] = useState(null)
   const entry = watchedById.get(movie.id)
   const watched = Boolean(entry)
@@ -84,14 +84,14 @@ export function WatchedButton({ movie, overlay = false, removeDirectly = false }
   const title = movieTitle(movie, locale)
   const action = t(watched ? (removeDirectly ? 'Remove {title} from watched films' : 'Edit watched date for {title}')
     : 'Mark {title} as watched', { title })
-  function handleClick() {
-    if (!watched || removeDirectly) toggleWatched(movie)
+  async function handleClick() {
+    if ((!watched || removeDirectly) && !(await toggleWatched(movie))) return
     if (!removeDirectly) setEditor(watched ? 'edit' : 'new')
   }
   return <>
     <button type="button" className={`${style}${watched ? ' is-saved' : ''}`}
       aria-label={t('Already watched {title}', { title })} aria-pressed={watched}
-      aria-haspopup={removeDirectly ? undefined : 'dialog'} title={action} onClick={handleClick}>
+      aria-haspopup={removeDirectly ? undefined : 'dialog'} title={action} onClick={handleClick} disabled={actionsDisabled}>
       <Icon size={16} aria-hidden="true" />
       {!overlay && t('Already watched')}
     </button>

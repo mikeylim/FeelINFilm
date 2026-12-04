@@ -12,7 +12,7 @@ const ratingFormats = Object.fromEntries(Object.keys(locales).map(locale => [loc
 
 export function PersonalRatingEditor({ movie, rating }) {
   const { locale, t } = useLanguage()
-  const { setStarRating } = useWatchlist()
+  const { setStarRating, actionsDisabled } = useWatchlist()
   const name = useId()
   const choices = useRef(null)
   const [preview, setPreview] = useState(null)
@@ -20,10 +20,10 @@ export function PersonalRatingEditor({ movie, rating }) {
   const current = preview ?? (rated ? rating : 0)
   const { format } = ratingFormats[locale]
 
-  function clear() {
+  async function clear() {
     choices.current?.querySelector('input:checked')?.focus()
     setPreview(null)
-    setStarRating(movie, undefined)
+    await setStarRating(movie, undefined)
   }
 
   return <div className="personal-rating-editor">
@@ -39,14 +39,14 @@ export function PersonalRatingEditor({ movie, rating }) {
               className={`personal-rating-star-fill${current < star ? ' is-half' : ''}`} />}
           </span>
           {[star - starRatingStep, star].map(score => <label className="personal-rating-choice" key={score}
-            onPointerEnter={event => { if (event.pointerType === 'mouse') setPreview(score) }}>
+            onPointerEnter={event => { if (!actionsDisabled && event.pointerType === 'mouse') setPreview(score) }}>
             <input className="sr-only" type="radio" name={name} value={score}
               aria-label={t('{score} out of {max}', { score: format(score), max: maxStarRating })}
-              checked={rating === score} onChange={() => { setPreview(null); setStarRating(movie, score) }} />
+              checked={rating === score} disabled={actionsDisabled} onChange={() => { setPreview(null); setStarRating(movie, score) }} />
           </label>)}
         </div>)}
       </div>
-      {rated && <button type="button" className="icon-button personal-rating-clear" aria-label={t('Clear rating')}
+      {rated && <button type="button" className="icon-button personal-rating-clear" aria-label={t('Clear rating')} disabled={actionsDisabled}
         title={t('Clear rating')} onClick={clear}><X size={16} aria-hidden="true" /></button>}
     </div>
   </div>

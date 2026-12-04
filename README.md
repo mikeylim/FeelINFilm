@@ -14,7 +14,8 @@ FeelINFilm (FIF) helps you decide what to watch. Describe your mood, a film you 
 - **Watched films.** Mark titles as already watched from movie cards or detail pages and open **Watched** from the sidebar. Chat excludes watched films from recommendations by default, including when you ask for **More picks**. You can turn off the filter in the composer.
 - **Search and sort your lists.** Filter Watchlist and Watched by title as you type. Use the direction button beside any sort in your lists, search results, or recommendations to flip the order. **Date watched** uses the viewing date. Films missing the selected score, date, or runtime appear last.
 - **List dates.** Watchlist and Watched record their own action timestamps. Each list displays the dates in your timezone and sorts by its action date. Older entries keep their original order after dated entries. Select **Already watched** on a card or detail page to log a film. Pick the day you saw it or close the dialog to leave the viewing date blank. You can also edit the date from the Watched list.
-- **Personal ratings.** Rate a film from 0.5 to 5 stars directly on its detail page. Rating adds the film to Watched. Your scores appear on film cards, and Watched can sort by **My rating**. Scores are saved in this browser.
+- **Personal ratings.** Rate a film from 0.5 to 5 stars directly on its detail page. Rating adds the film to Watched. Your scores appear on film cards, and Watched can sort by **My rating**.
+- **Optional accounts.** Sign up with an email address and password to sync saved and watched films, viewing dates, and ratings across devices. You can import your existing browser lists from **Account**.
 - **Browser-local preferences.** Switch between light and dark themes, reopen recent conversations, or dictate a prompt in a browser that supports speech recognition.
 - **English, Korean, and French.** Use the language selector in the top bar to switch the interface, sample prompts, voice input, and new replies. FeelINFilm requests film metadata from TMDB in the selected language. Saved chats keep their original text.
 
@@ -48,10 +49,21 @@ Open the local URL printed by Vite, usually `http://127.0.0.1:5173`. Restart the
 | `OMDB_API_KEY` | Optional. Provides IMDb scores and awards summaries where available. |
 | `MDBLIST_API_KEY` | Optional. Provides Letterboxd and Tomatometer scores and film links where available. It can also supply IMDb scores. |
 | `PROVIDER_METRICS` | Optional. Set to `1` to log provider timings, chat outcomes, and server time to the first movie cards. |
+| `VITE_SUPABASE_URL` | Supabase project URL. Used with the publishable key to enable accounts. |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Browser-safe Supabase publishable key. |
 
 The server keeps provider credentials out of the browser bundle. Movie lookup requires TMDB. Chat requires both Gemini and TMDB. Chat starts with Gemini 3.8 Flash by default and can retry once with Gemini 3.5 Flash-Lite after a timeout, temporary failure, or rate limit on the primary model. After a successful fallback, that server instance can use Flash-Lite for one minute and retry on the primary model if Flash-Lite becomes unavailable. Gemini attempts share a 40-second budget, and the full chat request has a 54-second deadline that includes film matching and ratings.
 
 [TMDB credentials](https://developer.themoviedb.org/docs/getting-started) · [Gemini keys](https://aistudio.google.com/api-keys) · [OMDb keys](https://www.omdbapi.com/apikey.aspx) · [MDBList keys](https://docs.mdblist.com/docs/api)
+
+## Set up accounts
+
+1. Create or select a Supabase project. Run the [film library migration](supabase/migrations/20261204000000_create_user_films.sql) in the project's SQL Editor, or apply it with `supabase db push` from a linked checkout. Supabase Auth manages user accounts and passwords. The library table uses row-level security to limit access to each account's own films.
+2. Enable email and password signup and keep **Confirm email** enabled in Supabase Auth. Set **Site URL** to the deployed FeelINFilm origin. Allow the exact local URL, such as `http://127.0.0.1:5173/`, and each deployed URL you use for signup and password reset. [Auth redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
+3. Copy the project's URL and **publishable key** into `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env.local`. Add both to the Vercel build environment and redeploy for production. `VITE_` variables are public in the browser bundle. Use the publishable key for this app. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys)
+4. Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) in Supabase before offering public signup. Test email confirmation, sign-in, and password reset on the deployed origin.
+
+Guest lists stay on the browser where you created them. To copy them after signing in, open **Account** and select **Import local films**. If a film is already in the same account list, the import keeps the account entry. Account libraries load on sign-in and page reload. Chat history stays in the browser.
 
 ## Try a prompt
 
@@ -59,7 +71,7 @@ The server keeps provider credentials out of the browser bundle. Movie lookup re
 - “Recommend three Japanese films directed by Akira Kurosawa in the 1950s.”
 - “Which films won Oscars at the 2020 ceremony?”
 
-When you send a prompt, the server sends the current conversation and any films attached to its messages to Gemini to generate the reply. With **Exclude watched films** enabled, the server also sends recent watched titles to Gemini and filters new recommendations against your full watched list. The app stores up to 15 recent chats, your watchlist, and your watched films in this browser. Localhost and your Vercel site each have their own lists. Voice input fills the composer for review before sending. Speech recognition and microphone access depend on the browser.
+When you send a prompt, the server sends the current conversation and any films attached to its messages to Gemini to generate the reply. With **Exclude watched films** enabled, the server also sends recent watched titles to Gemini and filters new recommendations against your active watched list. The app stores up to 15 recent chats in this browser. When you browse as a guest, localhost and your Vercel site each have their own local lists. Voice input fills the composer for review before sending. Speech recognition and microphone access depend on the browser.
 
 ## Build and serve
 

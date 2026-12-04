@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Bookmark, Eye, Film, History, Info, Menu, Moon, Plus, Search, Sun, X } from 'lucide-react'
+import { Bookmark, CircleUserRound, Eye, Film, History, Info, Menu, Moon, Plus, Search, Sun, X } from 'lucide-react'
 import { normalizeChatFilms } from '../shared/chat-films.js'
 import { locales } from '../shared/locale.js'
+import { AccountDialog } from './AccountDialog'
+import { AccountProvider, useAccount } from './AccountState'
 import { LanguageProvider, useLanguage } from './Language'
 import { Chat } from './Chat'
 import { FilmGuideIcon } from './FilmGuideIcon'
@@ -65,7 +67,8 @@ function About({ providers, onClose }) {
       <div><dt>{t('OMDb ratings and awards')}</dt><dd>{providers.omdb ? t('Configured') : t('Optional key')}</dd></div>
       <div><dt>{t('MDBList scores')}</dt><dd>{providers.mdblist ? t('Configured') : t('Optional key')}</dd></div>
     </dl>}
-    <p>{t('Chats, saved films, and watched films are stored in this browser. Gemini receives the current conversation, films added to chat, and recent watched titles when you exclude watched films.')}</p>
+    <p>{t('Chats stay in this browser. Guest film lists are saved on this device. Signed-in lists and ratings sync to your account.')}</p>
+    <p>{t('Gemini receives the current conversation, films added to chat, and recent watched titles when you exclude watched films.')}</p>
     <div className="credits">
       <a href="https://www.themoviedb.org" {...linkOut}><img width="49" src="/tmdb.svg" alt="TMDB" /></a>
       <p>{t('This product uses the TMDB API but is not endorsed or certified by TMDB.')}</p>
@@ -84,7 +87,8 @@ function previouslyShown(messages) {
 
 function App() {
   const { locale, setLocale, t } = useLanguage()
-  const { refresh, excludeWatched, watchedMovies, watchedById } = useWatchlist()
+  const { user, enabled: accountsEnabled, loading: accountLoading, recovery, linkError } = useAccount()
+  const { refresh, excludeWatched, watchedMovies, watchedById, libraryError, libraryCanReload, reload } = useWatchlist()
   const [path, setPath] = useState(readPath)
   const [returnPath, setReturnPath] = useState(() => window.history.state?.from || '/lookup')
   const [filmTitle, setFilmTitle] = useState('')
@@ -105,6 +109,7 @@ function App() {
   const [errors, setErrors] = useState({})
   const [providers, setProviders] = useState(null)
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const focusComposer = useRef(null)
   const requests = useRef(new Map())
@@ -142,6 +147,9 @@ function App() {
 
   useEffect(() => { saveStorage('chats', threads) }, [threads])
   useEffect(() => { saveStorage('active', activeId, 'sessionStorage') }, [activeId])
+  useEffect(() => {
+    if (recovery || linkError) setAccountOpen(true)
+  }, [recovery, linkError])
 
   useEffect(() => {
     const title = filmTitle || (isLookup ? t('Movie lookup') : watchedTab ? t('Watched') : isWatchlist ? t('Watchlist') : '')
@@ -223,7 +231,7 @@ function App() {
     }))
     const watched = excludeWatched && watchedMovies.length ? {
       ids: [...watchedById.keys()],
-      recentTitles: watchedMovies.slice(0, 30).map(movie => {
+      recentTitles: watchedMovies.toSorted((a, b) => (Date.parse(b.markedWatchedAt) || 0) - (Date.parse(a.markedWatchedAt) || 0)).slice(0, 30).map(movie => {
         const title = movie.title.slice(0, 160)
         const year = movieYear(movie)
         return year ? `${title} (${year})` : title
@@ -282,6 +290,7 @@ function App() {
   }
 
   const label = filmId ? filmTitle || t('Film details') : isLookup ? t('Movie lookup') : watchedTab ? t('Watched') : isWatchlist ? t('Watchlist') : t('AI movie chat')
+  const showAccount = accountsEnabled && (accountOpen || recovery || linkError)
   const live = providers?.gemini && providers?.tmdb
   const interrupted = !pending[activeId] && thread?.messages.at(-1)?.role === 'user'
   const chatError = errors[activeId]?.message || (interrupted ? t('The last reply was interrupted.') : '')
@@ -313,9 +322,17 @@ function App() {
             {((isLookup || filmId) ? providers.tmdb : live) && <i aria-hidden="true" />}
             {isLookup || filmId ? providers.tmdb ? 'TMDB' : t('Setup needed') : live ? 'Gemini' : t('Setup needed')}
           </button>}
+          {accountsEnabled && <button type="button" className="account-trigger" aria-label={t(user ? 'Account' : 'Sign in')}
+            disabled={accountLoading} onClick={() => setAccountOpen(true)}>
+            <CircleUserRound size={18} aria-hidden="true" /> <span>{t(user ? 'Account' : 'Sign in')}</span>
+          </button>}
         </div>
       </header>
       <main id="main-content">
+        {libraryError && !showAccount && <div className="library-alert" role="alert">
+          <p>{t(libraryError)}</p>
+          {libraryCanReload && <button type="button" className="text-link" onClick={reload}>{t('Reload library')}</button>}
+        </div>}
         {filmId ? <FilmDetail key={`${filmId}:${locale}`} id={filmId} back={returnPath} setTitle={setFilmTitle} open={open}
           onSimilar={movie => submit(t('I’m looking for films like {title}{year}. What should I watch?', {
             title: movieTitle(movie, locale), year: movieYear(movie) ? ` (${movieYear(movie)})` : ''
@@ -330,7 +347,10 @@ function App() {
       </main>
     </div>
     {aboutOpen && <About providers={providers} onClose={() => setAboutOpen(false)} />}
+    {showAccount && <AccountDialog onClose={() => setAccountOpen(false)} />}
   </div>
 }
 
-createRoot(document.getElementById('root')).render(<LanguageProvider><WatchlistProvider><App /></WatchlistProvider></LanguageProvider>)
+createRoot(document.getElementById('root')).render(
+  <LanguageProvider><AccountProvider><WatchlistProvider><App /></WatchlistProvider></AccountProvider></LanguageProvider>
+)

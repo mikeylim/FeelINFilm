@@ -1,3 +1,4 @@
+import { useAccount } from './AccountState'
 import { useLanguage } from './Language'
 import React, { useRef, useState } from 'react'
 import { Bookmark, Eye, Search, X } from 'lucide-react'
@@ -18,7 +19,8 @@ const searchableTitle = title => title.normalize('NFKD').replace(/\p{M}/gu, '').
 
 export function Watchlist({ watched, open }) {
   const { locale, t } = useLanguage()
-  const { movies: savedMovies, watchedMovies, watchedById } = useWatchlist()
+  const { user } = useAccount()
+  const { movies: savedMovies, watchedMovies, watchedById, libraryLoading, libraryError } = useWatchlist()
   const [editingId, setEditingId] = useState(null)
   const [query, setQuery] = useState('')
   const input = useRef(null)
@@ -30,6 +32,10 @@ export function Watchlist({ watched, open }) {
     return Number.isFinite(time) ? time : -Infinity
   }
   const movies = watched ? watchedMovies : savedMovies
+  const single = movies.length === 1
+  const countLabel = watched ? (single ? '{count} film marked as watched' : '{count} films marked as watched')
+    : user ? (single ? '{count} film saved to your account' : '{count} films saved to your account')
+      : (single ? '{count} film saved on this device' : '{count} films saved on this device')
   const title = searchableTitle(query)
   const matches = movies.filter(movie => !title || [movieTitle(movie, locale), ...Object.values(movie.titles || {})]
     .some(name => typeof name === 'string' && searchableTitle(name).includes(title)))
@@ -44,9 +50,7 @@ export function Watchlist({ watched, open }) {
       <div className="lookup-mark">{watched ? <Eye size={24} strokeWidth={1.7} aria-hidden="true" />
         : <Bookmark size={24} strokeWidth={1.7} aria-hidden="true" />}</div>
       <h1>{t(watched ? 'Watched' : 'Watchlist')}</h1>
-      {movies.length > 0 && <p>{t(watched
-        ? (movies.length === 1 ? '{count} film marked as watched' : '{count} films marked as watched')
-        : (movies.length === 1 ? '{count} film saved on this device' : '{count} films saved on this device'), { count: movies.length })}</p>}
+      {movies.length > 0 && <p>{t(countLabel, { count: movies.length })}</p>}
       <nav className="watchlist-tabs" aria-label={t('Your film lists')}>
         <a href={watchedPath} aria-current={watched ? 'page' : undefined} onClick={event => open(event, watchedPath)}>{t('Watched')}</a>
         <a href={savedPath} aria-current={!watched ? 'page' : undefined} onClick={event => open(event, savedPath)}>{t('Watchlist tabs saved')}</a>
@@ -66,7 +70,8 @@ export function Watchlist({ watched, open }) {
       <p>{t('Try a different title or clear the search to see your list.')}</p>
       <button className="button secondary" type="button" onClick={clearSearch}>{t('Clear search')}</button>
     </div>}
-    {!movies.length &&
+    {libraryLoading && <p className="lookup-loading" role="status">{t('Loading your film library…')}</p>}
+    {!movies.length && !libraryLoading && !libraryError &&
       <div className="empty-state">
         <h2>{t(watched ? 'No watched films yet' : 'Your watchlist is empty')}</h2>
         <p>{t(watched ? 'Use Already watched on a movie card or detail page.' : 'Save a film from search results, recommendations, or its detail page.')}</p>

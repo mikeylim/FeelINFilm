@@ -10,6 +10,7 @@
     "start": "node --env-file-if-exists=.env server/index.js"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
     "lucide-react": "0.460.0",
     "react": "19.2.8",
     "react-dom": "19.2.8"

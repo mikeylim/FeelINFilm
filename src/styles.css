@@ -136,6 +136,13 @@ li:hover .history-remove, li:focus-within .history-remove { opacity: 1; }
 }
 .connection-badge:hover { color: var(--text); border-color: var(--quiet); }
 .connection-badge i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.account-trigger {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 34px;
+  padding: 4px 9px; border: 1px solid var(--line); border-radius: 8px; white-space: nowrap;
+  background: var(--surface); color: var(--text); font-size: .82rem; font-weight: 650;
+}
+.account-trigger svg { color: var(--accent); }
+.account-trigger:not(:disabled):hover { background: var(--raised); border-color: var(--quiet); }
 .content { width: min(1072px, calc(100% - 84px)); margin-inline: auto; }
 .home-content { width: min(930px, calc(100% - 84px)); padding: clamp(32px, 8vh, 76px) 0 52px; }
 .hero {
@@ -429,6 +436,28 @@ li:hover .history-remove, li:focus-within .history-remove { opacity: 1; }
 .watch-date-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 9px; }
 .clear-watch-date { margin-right: auto; }
 .watch-date-actions button:disabled { opacity: .55; }
+.account-form, .account-profile, .account-import { display: grid; gap: 12px; }
+.account-form { margin-top: 16px; }
+.account-form label { display: grid; gap: 6px; color: var(--muted); font-size: .9rem; }
+.account-form input {
+  min-height: 42px; min-width: 0; padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--text); font-size: 1rem;
+}
+.account-form .button:disabled, .account-profile .button:disabled { opacity: .55; }
+.account-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 13px; }
+.account-links .text-link, .account-message .text-link, .library-alert .text-link {
+  background: transparent; border: 0; padding: 4px 0; font-size: .875rem;
+}
+.account-profile .account-email { color: var(--text); font-weight: 650; overflow-wrap: anywhere; }
+.account-profile .button { justify-self: start; white-space: normal; text-align: start; }
+.account-import { border-block: 1px solid var(--line-soft); padding-block: 12px; }
+.account-message { margin-top: 12px; font-size: .875rem; }
+.account-error, .dialog .account-error { color: var(--error); }
+.library-alert {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  width: min(1072px, calc(100% - 32px)); margin: 14px auto 0; padding: 8px 12px;
+  border: 1px solid var(--line); border-radius: 8px; color: var(--error); background: var(--surface); font-size: .875rem;
+}
 .personal-rating-editor {
   display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px;
   margin-top: 14px; padding: 2px 0; border-bottom: 1px solid var(--line-soft);
@@ -494,6 +523,8 @@ li:hover .history-remove, li:focus-within .history-remove { opacity: 1; }
   .sticky-composer { padding-bottom: max(12px,env(safe-area-inset-bottom)); }
 }
 @media (max-width: 465px) {
+  .account-trigger { width: 36px; min-height: 36px; padding: 0; }
+  .account-trigger span, .topbar-actions:has(.account-trigger) .connection-badge { display: none; }
   .hero { min-height: 243px; background-position: 67% 27%; }
   .hero h1 { font-size: clamp(3.2rem, 12vw, 4.2rem); }
   .hero p { max-width: 255px; }
