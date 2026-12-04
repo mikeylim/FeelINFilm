@@ -1,14 +1,14 @@
 import { isIP } from 'node:net'
 import { normalizeChatFilms } from '../shared/chat-films.js'
-import { importBatchSize, importLookup } from '../shared/library-import.js'
+import { importBatchSize, importLookup, libraryRatingBatchSize, libraryRatingFilm } from '../shared/library-import.js'
 import { appLocale, inLanguage } from '../shared/locale.js'
-import { liveDetails, liveSearch, liveTrending, matchImportFilms, providers, requireTmdb } from './providers.js'
+import { liveDetails, liveLibraryRatings, liveSearch, liveTrending, matchImportFilms, providers, requireTmdb } from './providers.js'
 import { liveRecommendations, requireRecommendations } from './recommendations.js'
 import { logMetric, RequestError } from './upstream.js'
 
 const maxBodySize = 120_000
 const chatRequests = new Map()
-const importsInFlight = new Set()
+const filmBatchesInFlight = new Set()
 const excessiveBody = { en: 'This message is too large.', ko: '메시지가 너무 깁니다.', fr: 'Ce message est trop volumineux.' }
 const invalidBody = { en: 'This request contains invalid JSON.', ko: '요청의 JSON 형식이 올바르지 않습니다.', fr: 'Le contenu JSON de cette demande est invalide.' }
 export const sendJson = (response, status, body) => {
@@ -93,6 +93,19 @@ async function replyWith(request, response, load) {
   if (!response.destroyed) response.end(eventLine({ type: 'done', result }))
 }
 
+async function replyWithFilmBatch(request, response, kind, load) {
+  const client = `${kind}:${clientIp(request)}`
+  if (filmBatchesInFlight.has(client) || filmBatchesInFlight.size >= 6) {
+    throw new RequestError({ en: 'The film server is busy. Try again in a moment.', ko: '영화 서버가 혼잡합니다. 잠시 후 다시 시도해 주세요.', fr: 'Le serveur de films est occupé. Réessayez dans un instant.' }, 429)
+  }
+  filmBatchesInFlight.add(client)
+  try {
+    return await replyWith(request, response, (_, signal) => load(signal))
+  } finally {
+    filmBatchesInFlight.delete(client)
+  }
+}
+
 async function withinChatDeadline(load, signal) {
   const deadline = new AbortController()
   const chatSignal = AbortSignal.any([signal, deadline.signal])
@@ -168,17 +181,17 @@ export async function handleApi(request, response) {
       if (!Array.isArray(rows) || !rows.length || rows.length > importBatchSize) {
         throw new RequestError({ en: 'This import batch is invalid.', ko: '가져올 영화 목록이 올바르지 않습니다.', fr: 'Ce lot de films à importer est invalide.' }, 400)
       }
-      const client = clientIp(request)
-      if (importsInFlight.has(client) || importsInFlight.size >= 6) {
-        throw new RequestError({ en: 'Film matching is busy. Try again in a moment.', ko: '영화 검색이 혼잡합니다. 잠시 후 다시 시도해 주세요.', fr: 'La recherche de films est occupée. Réessayez dans un instant.' }, 429)
-      }
       requireTmdb()
-      importsInFlight.add(client)
-      try {
-        return await replyWith(request, response, (_, signal) => matchImportFilms(rows.map(importLookup), signal))
-      } finally {
-        importsInFlight.delete(client)
+      return await replyWithFilmBatch(request, response, 'import', signal => matchImportFilms(rows.map(importLookup), signal))
+    }
+    if (request.method === 'POST' && pathname === '/api/films/ratings') {
+      const { films } = (await requestBody(request)) || {}
+      const records = Array.isArray(films) && films.length <= libraryRatingBatchSize ? films.map(libraryRatingFilm) : []
+      if (!records.length || records.some(movie => !movie)) {
+        throw new RequestError({ en: 'This film rating batch is invalid.', ko: '평점을 확인할 영화 목록이 올바르지 않습니다.', fr: 'Ce lot de notes de films est invalide.' }, 400)
       }
+      const unique = [...new Map(records.map(movie => [movie.id, movie])).values()]
+      return await replyWithFilmBatch(request, response, 'ratings', signal => liveLibraryRatings(unique, signal))
     }
     const detail = pathname.match(/^\/api\/films\/(\d{1,10})$/)
     if (request.method === 'GET' && detail) {

@@ -4,7 +4,7 @@ import { filmIdsFromUrl, importBatchSize, importLookup } from '../shared/library
 import { importedFilms, maxCsvSize, parseLibraryCsv } from './library-csv'
 import { useLanguage } from './Language'
 import { Modal } from './Modal'
-import { api, movieTitle, movieYear, releaseDate } from './utils'
+import { api, movieTitle, movieYear, releaseDate, runtimeText } from './utils'
 import { useWatchlist } from './WatchlistState'
 
 const statuses = { review: 'Needs review', ready: 'Ready to import', existing: 'Already in list', skipped: 'Skipped', all: 'All entries' }
@@ -42,17 +42,24 @@ function ImportRow({ row, status, onChange, onSearch, searching, editing, onEdit
   const rated = row.starRating != null && new Intl.NumberFormat(locale, { minimumFractionDigits: 1 }).format(row.starRating)
   const facts = [rated ? `★ ${rated}` : '', row.watchedOn ? releaseDate(row.watchedOn, locale) : ''].filter(Boolean)
   const choices = row.choices || []
+  const suggestion = choices.length === 1 && choices[0].id !== movie?.id ? choices[0] : null
+  const preview = suggestion || movie
+  const identity = preview && [preview.directors?.join(', '), runtimeText(preview.runtime, locale)].filter(Boolean).join(' · ')
+  const choose = selected => onChange({ movie: selected, retry: false, releaseYearMatch: false })
 
   return <li className="import-row" data-status={status}>
     <div className="import-row-main">
       <div className="import-poster" aria-hidden="true">
-        {movie?.poster ? <img src={movie.poster} alt="" loading="lazy" /> : <Film size={18} />}
+        {preview?.poster ? <img src={preview.poster} alt="" loading="lazy" /> : <Film size={18} />}
       </div>
       <div className="import-row-text">
         <strong>{source}</strong>
         {row.unsupported && <p>{t('This entry is outside the movie catalog.')}</p>}
         {matched && matched !== source && <p>{matched}</p>}
-        {!row.unsupported && !movie && <p>{t(row.retry ? 'Film matching was interrupted. Try again.' : 'Choose a movie match.')}</p>}
+        {suggestion && <p>{t('Suggested match · {title}', { title: filmLabel(suggestion, locale) })}</p>}
+        {identity && <p>{identity}</p>}
+        {row.releaseYearMatch && <p>{t('TMDB also lists a {year} release.', { year: row.fields.year })}</p>}
+        {!row.unsupported && !movie && !suggestion && <p>{t(row.retry ? 'Film matching was interrupted. Try again.' : 'Choose a movie match.')}</p>}
         {facts.length > 0 && <p>{facts.join(' · ')}</p>}
         {row.invalidRating && <p>{t('The CSV rating could not be read.')}</p>}
         {row.invalidDate && <p>{t('The CSV viewing date could not be read.')}</p>}
@@ -60,10 +67,12 @@ function ImportRow({ row, status, onChange, onSearch, searching, editing, onEdit
       <span className={`import-status import-status-${status}`}>{t(statuses[status])}</span>
     </div>
     {!row.unsupported && <div className="import-row-actions">
-      {!row.skipped && choices.length > 0 && <select aria-label={t('Choose a match for {title}', { title })} className="import-match-select" disabled={searching}
+      {!row.skipped && suggestion && <button type="button" className="button secondary" disabled={searching}
+        onClick={() => choose(suggestion)}>{t('Use this match')}</button>}
+      {!row.skipped && choices.length > 1 && <select aria-label={t('Choose a match for {title}', { title })} className="import-match-select" disabled={searching}
         value={choices.some(item => item.id === movie?.id) ? movie.id : ''} onChange={event => {
           const chosen = choices.find(item => item.id === Number(event.target.value))
-          if (chosen) onChange({ movie: chosen, retry: false })
+          if (chosen) choose(chosen)
         }}>
         <option value="" disabled>{t('Choose a match')}</option>
         {choices.map(item => {

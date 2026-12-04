@@ -69,7 +69,7 @@ function getMdbListEntries(movies) {
   return entries
 }
 
-async function rateMovie(movie, entry, { awards, completeMovie }) {
+async function rateMovie(movie, entry, { awards, completeMovie, needRuntime = true }) {
   const awardLookup = awards && movie.imdbId ? getOmdb(movie.imdbId) : null
   const mdb = await entry
   const sources = new Map((Array.isArray(mdb?.ratings) ? mdb.ratings : []).map(rating => [rating.source, rating]))
@@ -80,7 +80,7 @@ async function rateMovie(movie, entry, { awards, completeMovie }) {
   const needsOmdb = awards || mdbImdb == null || mdbTomatometer == null
   const imdbId = movie.imdbId || (/^tt\d{7,}$/.test(mdb?.ids?.imdb || '') ? mdb.ids.imdb : '')
   let complete = { ...movie, imdbId, runtime: movie.runtime || decimal(mdb?.runtime, 1440, 1) }
-  if (completeMovie && (!complete.runtime || (omdbKey && needsOmdb && !imdbId))) {
+  if (completeMovie && ((needRuntime && !complete.runtime) || (omdbKey && needsOmdb && !imdbId))) {
     complete = await completeMovie(complete)
   }
   const omdb = needsOmdb ? await (awardLookup || getOmdb(complete.imdbId)) : null

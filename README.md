@@ -69,10 +69,12 @@ Guest lists and chat history stay in the browser. Account libraries load on sign
 ## Import a CSV library
 
 1. Sign in and open **Watched** or **Watchlist**. Choose **Import CSV**, select the destination list, and upload your UTF-8 CSV.
-2. Select **Match films**. FeelINFilm looks up TMDB or IMDb identifiers when present, then matches by title and release year. The preview lets you change matches, skip rows, and review entries the app could not match confidently.
+2. Select **Match films**. FeelINFilm looks up TMDB or IMDb identifiers when present, then matches by title and release year. It checks TMDB's other release dates for nearby years. The preview lets you change matches, confirm suggestions, and skip entries.
 3. Select **Import films** to save the matched movies. A Watched import keeps the file's half-star ratings and viewing dates where provided. Each list stores one entry per film. If the same film has multiple viewing dates in a file, the importer uses its latest dated entry. Existing list entries keep their account data.
 
 WatchaPedia exports with `Title`, `Year`, `Rating`, and `WatchedAt` work directly. Letterboxd-style files can use `Title` or `Name`, `Year`, `tmdbID`, `imdbID`, `Rating` or `Rating10`, and `WatchedDate` or `Watched Date`. For rows with only a Letterboxd link, use **Find another match** to supply a title or a TMDB or IMDb link. A file can contain up to 5,000 rows and be up to 2 MB. [Letterboxd CSV format](https://letterboxd.com/about/importing-data/)
+
+Public IMDb, Rotten Tomatoes, and Letterboxd scores load in batches on both film lists, including for earlier imports. Available scores are cached in the browser.
 
 ## Try a prompt
 

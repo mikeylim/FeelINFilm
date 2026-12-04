@@ -371,6 +371,8 @@ li:hover .history-remove, li:focus-within .history-remove { opacity: 1; }
 .empty-state svg, .empty-state h2 { margin: 0 auto 8px; }
 .empty-state .button { margin-top: 12px; }
 .watchlist-intro { margin-bottom: 36px; }
+.library-ratings-status { color: var(--muted); font-size: .85rem; margin-bottom: 10px; }
+.library-ratings-status .text-link { border: 0; background: transparent; padding: 3px; }
 .watchlist-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 16px; }
 .watchlist-tools .button { font-size: .85rem; }
 .watchlist-tabs {

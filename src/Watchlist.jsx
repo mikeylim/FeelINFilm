@@ -5,6 +5,7 @@ import { Bookmark, Eye, Search, Upload, X } from 'lucide-react'
 import { MovieShelf } from './Movies'
 import { WatchDateDialog } from './WatchDateDialog'
 import { movieTitle } from './utils'
+import { useLibraryRatings } from './useLibraryRatings'
 import { useWatchlist } from './WatchlistState'
 
 const savedPath = '/watchlist'
@@ -21,7 +22,7 @@ const searchableTitle = title => title.normalize('NFKD').replace(/\p{M}/gu, '').
 export function Watchlist({ watched, open, onSignIn }) {
   const { locale, t } = useLanguage()
   const { user, enabled } = useAccount()
-  const { movies: savedMovies, watchedMovies, watchedById, libraryLoading, libraryError } = useWatchlist()
+  const { movies: savedMovies, watchedMovies, watchedById, libraryLoading, libraryError, librarySaving } = useWatchlist()
   const [editingId, setEditingId] = useState(null)
   const [importOpen, setImportOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -33,7 +34,7 @@ export function Watchlist({ watched, open, onSignIn }) {
     const time = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN
     return Number.isFinite(time) ? time : -Infinity
   }
-  const movies = watched ? watchedMovies : savedMovies
+  const { movies, status: ratingsStatus, retry: retryRatings } = useLibraryRatings(watched ? watchedMovies : savedMovies, librarySaving, locale)
   const single = movies.length === 1
   const countLabel = watched ? (single ? '{count} film marked as watched' : '{count} films marked as watched')
     : user ? (single ? '{count} film saved to your account' : '{count} films saved to your account')
@@ -69,6 +70,10 @@ export function Watchlist({ watched, open, onSignIn }) {
         {query && <button className="icon-button clear-search" type="button" aria-label={t('Clear search')} onClick={clearSearch}><X size={16} /></button>}
       </div>}
     </header>
+    {ratingsStatus === 'loading' && <p className="library-ratings-status" role="status">{t('Loading film ratings…')}</p>}
+    {ratingsStatus === 'failed' && <div className="library-ratings-status" role="status">
+      {t('Couldn’t load some film ratings.')} <button type="button" className="text-link" onClick={retryRatings}>{t('Try again')}</button>
+    </div>}
     <MovieShelf movies={matches} open={open}
       heading={t(watched ? 'Watched films' : 'Saved films')} defaultOrder={watched ? 'Date added' : 'Date saved'}
       entryDate={entryDate} onEditWatchDate={watched ? setEditingId : undefined} grid sortEnabled eager />

@@ -131,6 +131,15 @@ async function completeCard(movie, locale) {
   }
 }
 
+export async function liveLibraryRatings(films, signal) {
+  if (!ratingProviders.omdb && !ratingProviders.mdblist) return { available: false, movies: [] }
+  const rated = await withRatingsFor(films, { completeMovie: movie => completeCard(movie, 'en'), needRuntime: false })
+  signal.throwIfAborted()
+  return { available: true, movies: rated.map(({ id, imdbId, ratings, rtUrl, letterboxdUrl, runtime }) => ({
+    id, imdbId, ratings, rtUrl, letterboxdUrl, runtime
+  })) }
+}
+
 async function movieList(results, more, { emit, signal, started, source, locale }) {
   logMetric('movie_results', { source, count: results.length, firstCardsMs: Math.round(performance.now() - started) })
   if (!emit) return { movies: await enrichResults(results, locale), more }
@@ -176,8 +185,13 @@ export async function movieByImdb(imdbId, locale = 'en') {
 }
 
 function importCard(movie) {
-  const { id, title, titles, date, poster, language, genres, imdbId, runtime } = movie
-  return { id, title, titles, date, poster, language, genres, imdbId, runtime }
+  const { id, title, titles, date, poster, language, genres, imdbId, runtime, directors } = movie
+  return { id, title, titles, date, poster, language, genres, imdbId, runtime, directors }
+}
+
+function hasImportReleaseYear(movie, year) {
+  return (movie.release_dates?.results || []).some(({ release_dates }) =>
+    release_dates.some(release => [1, 2, 3, 4].includes(release.type) && yearOf(release.release_date) === year))
 }
 
 async function findImportFilm({ tmdbId, imdbId, title, year, directors }, signal) {
@@ -199,7 +213,7 @@ async function findImportFilm({ tmdbId, imdbId, title, year, directors }, signal
 
   const name = normalize(title)
   const matchesName = raw => Boolean(name) && [raw.title, raw.original_title].some(value => value && normalize(value) === name)
-  const matchesYear = raw => !year || yearOf(raw.release_date) === year
+  const distance = movie => !year ? 0 : yearOf(movie.release_date) ? Math.abs(yearOf(movie.release_date) - year) : Infinity
   const movieSearch = async releaseYear => {
     signal.throwIfAborted()
     const result = await tmdb('/search/movie', { query: title, include_adult: false, year: releaseYear }, 10 * 60_000)
@@ -207,28 +221,48 @@ async function findImportFilm({ tmdbId, imdbId, title, year, directors }, signal
   }
   const narrow = await movieSearch(year)
   let options = narrow.results
-  let exact = options.filter(movie => matchesName(movie) && matchesYear(movie))
-  if (year && !exact.length) {
+  if (year && !options.some(movie => matchesName(movie) && distance(movie) === 0)) {
     const broad = await movieSearch()
     options = [...new Map([...options, ...broad.results].map(movie => [movie.id, movie])).values()]
-    exact = options.filter(movie => matchesName(movie) && matchesYear(movie))
   }
-  if (exact.length === 1 && (year || narrow.total_pages <= 1)) {
-    return { movie: importCard(summary(exact[0])), choices: [] }
+  const named = options.filter(matchesName)
+  const nearby = options.filter(movie => distance(movie) <= 2)
+  const nearbyNamed = nearby.filter(matchesName)
+  const shortlist = nearbyNamed.length ? nearbyNamed : nearby
+  if (nearbyNamed.length === 1 && distance(nearbyNamed[0]) === 0 && !directors.length && (year || narrow.total_pages <= 1)) {
+    return { movie: importCard(summary(nearbyNamed[0])), choices: [] }
   }
-  if (exact.length > 1 && exact.length <= 4 && directors.length) {
+
+  const details = new Map()
+  let retry = false
+  // Alternate releases and credits can establish identity when multiple title matches are plausible.
+  if (shortlist.length && shortlist.length <= 4 && (year || directors.length)) {
     signal.throwIfAborted()
     const names = directors.map(normalize)
-    const credited = await Promise.all(exact.map(async movie => {
-      const raw = await rawMovie(movie.id, false, 'en')
-      const credited = creditedNames((raw.credits?.crew || []).filter(person => person.job === 'Director')).map(normalize)
-      return names.every(name => credited.includes(name)) ? raw : null
-    }))
-    const verified = credited.filter(Boolean)
-    if (verified.length === 1) return { movie: importCard(formatMovie(verified[0])), choices: [] }
+    const append = nearbyNamed.length ? 'credits,release_dates' : 'credits,release_dates,alternative_titles'
+    const checked = await Promise.allSettled(shortlist.map(movie => tmdb(`/movie/${movie.id}`, { append_to_response: append })))
+    retry = checked.some(item => item.status === 'rejected')
+    for (const item of checked) {
+      if (item.status === 'fulfilled' && item.value?.id && !item.value.adult) details.set(item.value.id, item.value)
+    }
+    const verified = [...details.values()].filter(movie => {
+      const knownTitle = matchesName(movie) || (movie.alternative_titles?.titles || []).some(item => item.title && normalize(item.title) === name)
+      if (!knownTitle) return false
+      const credited = creditedNames((movie.credits?.crew || []).filter(person => person.job === 'Director')).map(normalize)
+      const releaseMatches = distance(movie) === 0 || hasImportReleaseYear(movie, year)
+      return names.length ? names.every(name => credited.includes(name)) : releaseMatches
+    })
+    if (!retry && verified.length === 1) {
+      const [movie] = verified
+      return { movie: importCard(formatMovie(movie)), choices: [], releaseYearMatch: distance(movie) > 0 && hasImportReleaseYear(movie, year) }
+    }
   }
-  const rank = movie => Number(matchesName(movie)) * 2 + Number(matchesYear(movie))
-  return { choices: options.toSorted((a, b) => rank(b) - rank(a)).slice(0, 8).map(movie => importCard(summary(movie))) }
+  const relevant = nearbyNamed.length ? nearbyNamed : named.length ? named : options
+  const choices = relevant.toSorted((a, b) => distance(a) - distance(b)).slice(0, 8).map(movie => {
+    const raw = details.get(movie.id)
+    return importCard(raw ? formatMovie(raw) : summary(movie))
+  })
+  return { choices, retry }
 }
 
 export async function matchImportFilms(rows, requestSignal) {
