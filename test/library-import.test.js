@@ -54,7 +54,7 @@ test('imports write unique approved films, keep the latest viewing date, and ski
   assert.ok(!Object.hasOwn(importedFilms(rows, 'watchlist', new Set())[0], 'starRating'))
 })
 
-test('bulk matching checks IDs and exact year, leaves remakes for review, and preserves retryable rows', async t => {
+test('bulk matching checks IDs and release years, leaves remakes for review, and preserves retryable rows', async t => {
   const arrival = { id: 329865, title: 'Arrival', release_date: '2016-11-11', runtime: 116 }
   const first = { id: 101, title: 'The Station', release_date: '1988-01-01' }
   const second = { id: 102, title: 'The Station', release_date: '2021-06-01' }
@@ -76,11 +76,46 @@ test('bulk matching checks IDs and exact year, leaves remakes for review, and pr
     { title: 'The Station' }, { title: 'Temporary failure' }
   ].map(importLookup)
   const { results } = await matchImportFilms(candidates, new AbortController().signal)
-  assert.deepEqual(results.map(item => item.movie?.id), [329865, 329865, 102, undefined, undefined, undefined])
-  assert.deepEqual(results[3].choices.map(movie => movie.id), [102])
+  assert.deepEqual(results.map(item => item.movie?.id), [329865, 329865, 102, 102, undefined, undefined])
+  assert.equal(results[3].adjacentYearMatch, true)
+  assert.deepEqual(results[3].choices, [])
   assert.equal(results[4].choices.length, 2)
   assert.equal(results[5].retry, true)
   assert.ok(requests.some(([title, year]) => title === 'The Station' && year === '2022'))
+})
+
+test('one-year matching uses title and director evidence instead of the search result order', async t => {
+  const film = (id, title, year, extra) => ({ id, title, release_date: `${year}-01-01`, ...extra })
+  const nearby = film(601, 'Northbound', 2020, { credits: { crew: [{ job: 'Director', name: 'Mina Park' }] } })
+  const catalog = {
+    Northbound: [film(602, 'Northbound Express', 2019), nearby, film(603, 'Northbound', 2021)],
+    'Shared Road': [film(604, 'Shared Road', 2018), film(605, 'Shared Road', 2020)],
+    'Different Title': [film(606, 'Different Title: The Return', 2020)],
+    'More results': [film(607, 'More results', 2020)],
+    'Festival Alias': [film(608, 'Catalog Title', 2018, { alternative_titles: { titles: [{ title: 'Festival Alias' }] } })]
+  }
+  t.mock.method(globalThis, 'fetch', async input => {
+    const url = new URL(input)
+    if (url.pathname === '/3/search/movie') {
+      const title = url.searchParams.get('query')
+      const year = url.searchParams.get('year')
+      const results = catalog[title].filter(movie => !year || movie.release_date.startsWith(year))
+      return Response.json({ results, total_pages: title === 'More results' && !year ? 2 : 1 })
+    }
+    return Response.json(Object.values(catalog).flat().find(movie => url.pathname === `/3/movie/${movie.id}`))
+  })
+  const input = [
+    { title: 'Northbound', year: 2019 }, { title: 'Shared Road', year: 2019 },
+    { title: 'Different Title', year: 2019 }, { title: 'More results', year: 2019 },
+    { title: 'Northbound', year: 2019, directors: ['Someone Else'] },
+    { title: 'Northbound', year: 2019, directors: ['Mina Park'] },
+    { title: 'Festival Alias', year: 2019 }
+  ].map(importLookup)
+  const { results } = await matchImportFilms(input, new AbortController().signal)
+  assert.deepEqual(results.map(result => result.movie?.id), [601, undefined, undefined, undefined, undefined, 601, 608])
+  assert.deepEqual(results.map(result => Boolean(result.adjacentYearMatch)), [true, false, false, false, false, false, true])
+  assert.deepEqual(results[1].choices.map(movie => movie.id), [604, 605])
+  assert.deepEqual(results[2].choices.map(movie => movie.id), [606])
 })
 
 test('matches use documented release years and aliases while preserving real same-title ambiguity', async t => {

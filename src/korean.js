@@ -126,6 +126,7 @@ export const korean = {
   'Suggested match · {title}': '일치 후보 · {title}',
   'Use this match': '이 영화 선택',
   'TMDB also lists a {year} release.': 'TMDB에 {year}년 공개 기록도 있습니다.',
+  'Auto-matched within one release year.': '개봉 연도가 1년 차이인 영화와 자동으로 일치시켰습니다.',
   'Couldn’t load some film ratings.': '일부 영화 평점을 불러오지 못했습니다.',
   'The CSV rating could not be read.': 'CSV의 평점을 읽을 수 없습니다.',
   'The CSV viewing date could not be read.': 'CSV의 관람 날짜를 읽을 수 없습니다.',

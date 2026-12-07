@@ -45,7 +45,7 @@ function ImportRow({ row, status, onChange, onSearch, searching, editing, onEdit
   const suggestion = choices.length === 1 && choices[0].id !== movie?.id ? choices[0] : null
   const preview = suggestion || movie
   const identity = preview && [preview.directors?.join(', '), runtimeText(preview.runtime, locale)].filter(Boolean).join(' · ')
-  const choose = selected => onChange({ movie: selected, retry: false, releaseYearMatch: false })
+  const choose = selected => onChange({ movie: selected, retry: false, releaseYearMatch: false, adjacentYearMatch: false })
 
   return <li className="import-row" data-status={status}>
     <div className="import-row-main">
@@ -59,6 +59,7 @@ function ImportRow({ row, status, onChange, onSearch, searching, editing, onEdit
         {suggestion && <p>{t('Suggested match · {title}', { title: filmLabel(suggestion, locale) })}</p>}
         {identity && <p>{identity}</p>}
         {row.releaseYearMatch && <p>{t('TMDB also lists a {year} release.', { year: row.fields.year })}</p>}
+        {row.adjacentYearMatch && <p>{t('Auto-matched within one release year.')}</p>}
         {!row.unsupported && !movie && !suggestion && <p>{t(row.retry ? 'Film matching was interrupted. Try again.' : 'Choose a movie match.')}</p>}
         {facts.length > 0 && <p>{facts.join(' · ')}</p>}
         {row.invalidRating && <p>{t('The CSV rating could not be read.')}</p>}
@@ -196,13 +197,22 @@ export default function LibraryImportDialog({ initialList, onClose }) {
     setWork('searching')
     setError('')
     try {
-      const ids = filmIdsFromUrl(query)
-      const fields = importLookup(Object.keys(ids).length ? ids : /^tt\d+$/i.test(query.trim()) ? { imdbId: query.trim() } : { title: query })
+      const title = query.trim()
+      const ids = filmIdsFromUrl(title)
+      if (/^tt\d+$/i.test(title)) ids.imdbId = title
+      const fields = importLookup(Object.keys(ids).length ? ids : { title, year: row.fields.year, directors: row.fields.directors })
       const [result] = await matchBatch([fields], controller.signal, locale)
       controller.signal.throwIfAborted()
-      const choices = result.movie ? [result.movie] : result.choices
-      changeRow(row.id, { choices })
-      if (!choices?.length) setError(result.retry ? 'Film matching was interrupted. Try again.' : 'No movies matched that search.')
+      if (result.movie) {
+        changeRow(row.id, {
+          movie: result.movie, choices: [], retry: false,
+          releaseYearMatch: result.releaseYearMatch, adjacentYearMatch: result.adjacentYearMatch
+        })
+        setEditing(null)
+      } else {
+        changeRow(row.id, { choices: result.choices })
+        if (!result.choices?.length) setError(result.retry ? 'Film matching was interrupted. Try again.' : 'No movies matched that search.')
+      }
     } catch (error) {
       if (!controller.signal.aborted) setError(error.message)
     } finally {

@@ -126,6 +126,7 @@ export const french = {
   'Suggested match · {title}': 'Film suggéré · {title}',
   'Use this match': 'Choisir ce film',
   'TMDB also lists a {year} release.': 'TMDB indique aussi une sortie en {year}.',
+  'Auto-matched within one release year.': 'Film associé automatiquement avec un écart d’un an.',
   'Couldn’t load some film ratings.': 'Impossible de charger certaines notes.',
   'The CSV rating could not be read.': 'Impossible de lire la note dans le CSV.',
   'The CSV viewing date could not be read.': 'Impossible de lire la date de visionnage dans le CSV.',

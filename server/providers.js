@@ -214,6 +214,7 @@ async function findImportFilm({ tmdbId, imdbId, title, year, directors }, signal
 
   const name = normalize(title)
   const matchesName = raw => Boolean(name) && [raw.title, raw.original_title].some(value => value && normalize(value) === name)
+  const matchesTitle = raw => matchesName(raw) || (raw.alternative_titles?.titles || []).some(item => name && item.title && normalize(item.title) === name)
   const distance = movie => !year ? 0 : yearOf(movie.release_date) ? Math.abs(yearOf(movie.release_date) - year) : Infinity
   const movieSearch = async releaseYear => {
     signal.throwIfAborted()
@@ -222,9 +223,11 @@ async function findImportFilm({ tmdbId, imdbId, title, year, directors }, signal
   }
   const narrow = await movieSearch(year)
   let options = narrow.results
+  let completeSearch = narrow.total_pages <= 1
   if (year && !options.some(movie => matchesName(movie) && distance(movie) === 0)) {
     const broad = await movieSearch()
     options = [...new Map([...options, ...broad.results].map(movie => [movie.id, movie])).values()]
+    completeSearch = broad.total_pages <= 1
   }
   const named = options.filter(matchesName)
   const nearby = options.filter(movie => distance(movie) <= 2)
@@ -232,6 +235,11 @@ async function findImportFilm({ tmdbId, imdbId, title, year, directors }, signal
   const shortlist = nearbyNamed.length ? nearbyNamed : nearby
   if (nearbyNamed.length === 1 && distance(nearbyNamed[0]) === 0 && !directors.length && (year || narrow.total_pages <= 1)) {
     return { movie: importCard(summary(nearbyNamed[0])), choices: [] }
+  }
+  const canUseAdjacentYear = year && !directors.length && completeSearch
+  const adjacentMatch = movie => ({ movie: importCard(movie), choices: [], adjacentYearMatch: true })
+  if (canUseAdjacentYear && nearbyNamed.length === 1 && distance(nearbyNamed[0]) === 1) {
+    return adjacentMatch(summary(nearbyNamed[0]))
   }
 
   const details = new Map()
@@ -246,9 +254,8 @@ async function findImportFilm({ tmdbId, imdbId, title, year, directors }, signal
     for (const item of checked) {
       if (item.status === 'fulfilled' && item.value?.id && !item.value.adult) details.set(item.value.id, item.value)
     }
-    const verified = [...details.values()].filter(movie => {
-      const knownTitle = matchesName(movie) || (movie.alternative_titles?.titles || []).some(item => item.title && normalize(item.title) === name)
-      if (!knownTitle) return false
+    const titled = [...details.values()].filter(matchesTitle)
+    const verified = titled.filter(movie => {
       const credited = creditedNames((movie.credits?.crew || []).filter(person => person.job === 'Director')).map(normalize)
       const releaseMatches = distance(movie) === 0 || hasImportReleaseYear(movie, year)
       return names.length ? names.every(name => credited.includes(name)) : releaseMatches
@@ -256,6 +263,10 @@ async function findImportFilm({ tmdbId, imdbId, title, year, directors }, signal
     if (!retry && verified.length === 1) {
       const [movie] = verified
       return { movie: importCard(formatMovie(movie)), choices: [], releaseYearMatch: distance(movie) > 0 && hasImportReleaseYear(movie, year) }
+    }
+    if (!retry && !verified.length && canUseAdjacentYear) {
+      const close = titled.filter(movie => distance(movie) <= 1)
+      if (close.length === 1 && distance(close[0]) === 1) return adjacentMatch(formatMovie(close[0]))
     }
   }
   const relevant = nearbyNamed.length ? nearbyNamed : named.length ? named : options
