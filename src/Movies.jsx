@@ -73,7 +73,7 @@ export function WatchlistButton({ movie, overlay = false }) {
   </button>
 }
 
-export function WatchedButton({ movie, overlay = false, removeDirectly = false }) {
+export function WatchedButton({ movie, overlay = false, removeDirectly = false, onWatchDateDialog }) {
   const { locale, t } = useLanguage()
   const { watchedById, toggleWatched, actionsDisabled } = useWatchlist()
   const [editor, setEditor] = useState(null)
@@ -86,7 +86,9 @@ export function WatchedButton({ movie, overlay = false, removeDirectly = false }
     : 'Mark {title} as watched', { title })
   async function handleClick() {
     if ((!watched || removeDirectly) && !(await toggleWatched(movie))) return
-    if (!removeDirectly) setEditor(watched ? 'edit' : 'new')
+    if (removeDirectly) return
+    if (onWatchDateDialog) onWatchDateDialog({ id: movie.id, allowRemove: watched })
+    else setEditor(watched ? 'edit' : 'new')
   }
   return <>
     <button type="button" className={`${style}${watched ? ' is-saved' : ''}`}
@@ -146,7 +148,7 @@ function prepareTitleReveal(event) {
   else link.removeAttribute('title')
 }
 
-export function MovieCard({ movie, open, withReason, reasonLocale, eager, entryDate, onEditWatchDate, action }) {
+export function MovieCard({ movie, open, withReason, reasonLocale, eager, entryDate, onEditWatchDate, onWatchDateDialog, action }) {
   const { locale, t } = useLanguage()
   const { watchedById } = useWatchlist()
   const rating = watchedById.get(movie.id)?.starRating
@@ -161,12 +163,14 @@ export function MovieCard({ movie, open, withReason, reasonLocale, eager, entryD
   return <article className="movie-card">
     <div className="poster-frame">
       <a className="poster-link" href={filmPath(movie)} onClick={event => open(event, filmPath(movie))}
-        aria-label={t('Open {title}', { title })} aria-describedby={rated ? ratingId : undefined}>
+        aria-label={t(movie.chartRank ? 'Open {title}, rank {rank}' : 'Open {title}', { title, rank: movie.chartRank })}
+        aria-describedby={rated ? ratingId : undefined}>
         <Poster movie={movie} eager={eager} />
+        {movie.chartRank && <span className="chart-rank" aria-hidden="true">{movie.chartRank}</span>}
         {rated && <PersonalRatingBadge title={title} rating={rating} id={ratingId} />}
       </a>
       <div className="movie-actions">
-        <WatchedButton movie={movie} overlay removeDirectly={Boolean(onEditWatchDate)} />
+        <WatchedButton movie={movie} overlay removeDirectly={Boolean(onEditWatchDate)} onWatchDateDialog={onWatchDateDialog} />
         <WatchlistButton movie={movie} overlay />
       </div>
     </div>

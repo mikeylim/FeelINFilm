@@ -138,7 +138,10 @@ function App({ path, setPath, returnPath, setReturnPath }) {
   const isProfile = path.split('?')[0] === '/profile'
   const watchedTab = isWatchedPath(path)
   const filmId = path.match(/^\/movie\/(\d+)(?:\?|$)/)?.[1]
-  const lookupQuery = isLookup ? new URL(path, window.location.origin).searchParams.get('q') || '' : ''
+  const lookupParams = isLookup ? new URL(path, window.location.origin).searchParams : null
+  const lookupQuery = lookupParams?.get('q') || ''
+  const lookupImdb = lookupParams?.get('tab') === 'imdb'
+  const showImdb = lookupImdb && !lookupQuery
 
   useEffect(() => () => {
     session.abort()
@@ -410,8 +413,9 @@ function App({ path, setPath, returnPath, setReturnPath }) {
             {Object.entries(locales).map(([code, { label }]) => <option key={code} value={code} lang={code}>{label}</option>)}
           </select>
           {providers && !isWatchlist && !isProfile && <button className="connection-badge" onClick={() => setAboutOpen(true)}>
-            {((isLookup || filmId) ? providers.tmdb : live) && <i aria-hidden="true" />}
-            {isLookup || filmId ? providers.tmdb ? 'TMDB' : t('Setup needed') : live ? 'Gemini' : t('Setup needed')}
+            {(showImdb ? providers.mdblist : (isLookup || filmId) ? providers.tmdb : live) && <i aria-hidden="true" />}
+            {showImdb ? providers.mdblist ? 'MDBList' : t('Setup needed') :
+              (isLookup || filmId) ? providers.tmdb ? 'TMDB' : t('Setup needed') : live ? 'Gemini' : t('Setup needed')}
           </button>}
           {user ? <a className="account-trigger profile-trigger" href="/profile" aria-current={isProfile ? 'page' : undefined}
             aria-label={profile.name ? t('Open profile for {name}', { name: profile.name }) : t('My profile')}
@@ -433,8 +437,12 @@ function App({ path, setPath, returnPath, setReturnPath }) {
           onSimilar={movie => submit(t('I’m looking for films like {title}{year}. What should I watch?', {
             title: movieTitle(movie, locale), year: movieYear(movie) ? ` (${movieYear(movie)})` : ''
           }), { fresh: true })} /> :
-          isLookup ? <Lookup key={`${lookupQuery}:${locale}`} query={lookupQuery} onSearch={query => navigate(query ? `/lookup?${new URLSearchParams({ q: query })}` : '/lookup')}
-            open={open} /> :
+          isLookup ? <Lookup key={`${lookupImdb}:${lookupQuery}:${locale}`} query={lookupQuery} browseImdb={lookupImdb} onSearch={query => {
+            const params = new URLSearchParams()
+            if (lookupImdb) params.set('tab', 'imdb')
+            if (query) params.set('q', query)
+            navigate(params.size ? `/lookup?${params}` : '/lookup')
+          }} open={open} /> :
             isWatchlist ? <Watchlist key={watchedTab ? 'watched' : 'saved'} watched={watchedTab} open={open} onSignIn={() => setAccountOpen(true)} /> :
             isProfile ? <Profile key={user?.id || 'guest'} profile={profile} open={open} onSignIn={() => setAccountOpen(true)} onSignOut={() => navigate('/')} /> :
             accountLoading || threadStatus === 'loading' ? <div className="lookup-loading" role="status">{t('Loading chats…')}</div> :

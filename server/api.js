@@ -2,6 +2,7 @@ import { isIP } from 'node:net'
 import { normalizeChatFilms } from '../shared/chat-films.js'
 import { importBatchSize, importLookup, libraryRatingBatchSize, libraryRatingFilm } from '../shared/library-import.js'
 import { appLocale, inLanguage } from '../shared/locale.js'
+import { liveImdbChart } from './imdb-chart.js'
 import { liveDetails, liveLibraryRatings, liveSearch, liveTrending, matchImportFilms, providers, requireTmdb } from './providers.js'
 import { liveRecommendations, requireRecommendations } from './recommendations.js'
 import { logMetric, RequestError } from './upstream.js'
@@ -166,6 +167,9 @@ export async function handleApi(request, response) {
     if (request.method === 'GET' && pathname === '/api/films/trending') {
       requireTmdb()
       return await replyWith(request, response, (emit, signal) => liveTrending(emit, signal, locale))
+    }
+    if (request.method === 'GET' && pathname === '/api/films/imdb-top-250') {
+      return sendJson(response, 200, await liveImdbChart())
     }
     if (request.method === 'GET' && pathname === '/api/films') {
       const query = searchParams.get('query')?.trim()

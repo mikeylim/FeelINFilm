@@ -1,11 +1,14 @@
 import { useLanguage } from './Language'
 import React, { useEffect, useRef, useState } from 'react'
 import { Film, Search, X } from 'lucide-react'
+import { ImdbChart } from './ImdbChart'
 import { MovieShelf } from './Movies'
 import { requestUpdates } from './utils'
 import { useWatchlist } from './WatchlistState'
 
-export function Lookup({ query, onSearch, open }) {
+export const imdbChartPath = '/lookup?tab=imdb'
+
+export function Lookup({ query, browseImdb, onSearch, open }) {
   const { locale, t } = useLanguage()
   const [draft, setDraft] = useState(query)
   const [page, setPage] = useState(1)
@@ -13,8 +16,10 @@ export function Lookup({ query, onSearch, open }) {
   const [retry, setRetry] = useState(0)
   const input = useRef(null)
   const { refresh } = useWatchlist()
+  const showChart = browseImdb && !query
 
   useEffect(() => {
+    if (showChart) return
     const abort = new AbortController()
     const path = query ? `films?${new URLSearchParams({ query, page })}` : 'films/trending'
     const savePage = (data, enriching) => {
@@ -32,7 +37,7 @@ export function Lookup({ query, onSearch, open }) {
       }))
     })
     return () => abort.abort()
-  }, [query, page, retry, refresh, locale])
+  }, [query, page, retry, refresh, locale, showChart])
 
   const current = pages[page]
   const filmsById = new Map()
@@ -69,17 +74,25 @@ export function Lookup({ query, onSearch, open }) {
           onClick={() => { setDraft(''); onSearch(''); input.current?.focus() }}><X size={16} /></button>}
         <button className="button primary" type="submit">{t('Search')}</button>
       </form>
+      <nav className="watchlist-tabs lookup-tabs" aria-label={t('Browse movies')}>
+        <a href="/lookup" aria-current={!query && !browseImdb ? 'page' : undefined}
+          onClick={event => open(event, '/lookup')}>{t('Trending')}</a>
+        <a href={imdbChartPath} aria-current={showChart ? 'page' : undefined}
+          onClick={event => open(event, imdbChartPath)}>{t('IMDb Top 250')}</a>
+      </nav>
     </div>
-    {films.length > 0 && <MovieShelf key={query} movies={films} heading={query ? t('Results for “{query}”', { query }) : t('Trending this week')}
-      grid sortEnabled={Boolean(query)} open={open} eager />}
-    {!current && <div className="lookup-loading" role="status">{query ? t('Looking up films…') : t('Loading trending films…')}</div>}
-    {current?.enriching && current.movies.length > 0 && <p className="lookup-loading" role="status">{t('Loading film ratings…')}</p>}
-    {query && current?.more && !current.enriching && !current.error &&
-      <button className="button secondary load-more" onClick={() => setPage(value => value + 1)}>{t('Load more films')}</button>}
-    {current?.error && <div className="empty-state" role="alert"><p>{current.error}</p>
-      <button className="button secondary" onClick={retryPage}>{t('Try again')}</button></div>}
-    {query && current && !current.enriching && !current.error && !films.length && <div className="empty-state">
-      <Film size={26} /><h2>{t('No films found')}</h2><p>{t('Check the spelling or try a shorter title.')}</p>
-    </div>}
+    {showChart ? <ImdbChart open={open} /> : <>
+      {films.length > 0 && <MovieShelf key={query} movies={films} heading={query ? t('Results for “{query}”', { query }) : t('Trending this week')}
+        grid sortEnabled={Boolean(query)} open={open} eager />}
+      {!current && <div className="lookup-loading" role="status">{query ? t('Looking up films…') : t('Loading trending films…')}</div>}
+      {current?.enriching && current.movies.length > 0 && <p className="lookup-loading" role="status">{t('Loading film ratings…')}</p>}
+      {query && current?.more && !current.enriching && !current.error &&
+        <button className="button secondary load-more" onClick={() => setPage(value => value + 1)}>{t('Load more films')}</button>}
+      {current?.error && <div className="empty-state" role="alert"><p>{current.error}</p>
+        <button className="button secondary" onClick={retryPage}>{t('Try again')}</button></div>}
+      {query && current && !current.enriching && !current.error && !films.length && <div className="empty-state">
+        <Film size={26} /><h2>{t('No films found')}</h2><p>{t('Check the spelling or try a shorter title.')}</p>
+      </div>}
+    </>}
   </div>
 }

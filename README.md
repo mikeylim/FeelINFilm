@@ -8,6 +8,7 @@ FeelINFilm (FIF) helps you decide what to watch. Describe your mood, a film you 
 - **Refine your picks.** Chat aims for three or four films for quick or narrow requests and five or six for typical requests. Ask for a longer list or a specific number to get up to ten verified films. **More picks** keeps the current criteria and skips titles already suggested.
 - **Ask about specific films.** Select **Add to chat** on one or more recommendation cards and ask a question like “Which of these is shorter?” or “What else is like these?” The selected titles are attached to your message and stay visible in its chat history.
 - **Movie lookup.** Search by title or browse weekly trending films. Cards appear as soon as TMDB returns them, and ratings fill in afterward. Open a detail page for cast, crew, release information, awards summaries, and trailers where available.
+- **IMDb Top 250.** Browse the ranked chart under Movie Lookup, see how many you’ve watched or saved to your Watchlist, and hide watched films when picking your next one. The app uses a public MDBList mirror with the existing MDBList key. [Ranked source list](https://mdblist.com/lists/snoak/imdb-top-250-movies)
 - **Linked ratings.** Compare IMDb, Rotten Tomatoes, and Letterboxd scores in compact badges on movie cards and detail pages. A dash marks an unavailable score.
 - **Verified Oscar picks.** Direct winner questions with a ceremony year and category use the Academy records. Awards recommendations check each film’s IMDb ID against the requested ceremony and category. Cards show the exact wins and link to the ceremony.
 - **Guest watchlist.** Save films from lookup, recommendations, or detail pages and revisit them from the sidebar.
@@ -50,7 +51,7 @@ Open the local URL printed by Vite, usually `http://127.0.0.1:5173`. Restart the
 | `GEMINI_API_KEY` | Required for the recommendation chat. |
 | `GEMINI_MODEL` | Optional primary model override. The default is `gemini-3.8-flash`. |
 | `OMDB_API_KEY` | Optional. Provides IMDb scores and awards summaries where available. |
-| `MDBLIST_API_KEY` | Optional. Provides Letterboxd and Tomatometer scores and film links where available. It can also supply IMDb scores. |
+| `MDBLIST_API_KEY` | Enables the IMDb Top 250 tab and supplies Letterboxd, Tomatometer, and IMDb scores where available. |
 | `PROVIDER_METRICS` | Optional. Set to `1` to log provider timings, chat outcomes, and server time to the first movie cards. |
 | `VITE_SUPABASE_URL` | Supabase project URL. Used with the publishable key to enable accounts. |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Browser-safe Supabase publishable key. |
