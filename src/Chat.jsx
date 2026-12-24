@@ -6,7 +6,7 @@ import { maxChatFilms } from '../shared/chat-films.js'
 import { locales } from '../shared/locale.js'
 import { useLanguage } from './Language'
 import { FilmGuideIcon } from './FilmGuideIcon'
-import { MovieShelf } from './Movies'
+import { MovieShelf, MovieTitle } from './Movies'
 import { filmPath, linkOut, movieTitle } from './utils'
 import { useWatchlist } from './WatchlistState'
 
@@ -33,11 +33,11 @@ function FilmChips({ films, onRemove, open }) {
   return <div className="film-chips" ref={onRemove ? draftChips : undefined} role="group" aria-label={t(onRemove ? 'Selected films' : 'Films in this message')}>
     {films.map(film => {
       const label = film.year ? `${film.title} (${film.year})` : film.title
-      const title = <span dir="auto">{label}</span>
-      return onRemove ? <button type="button" className="film-chip" key={film.id} title={label}
+      const title = <MovieTitle>{label}</MovieTitle>
+      return onRemove ? <button type="button" className="film-chip" key={film.id}
         aria-label={t('Remove {title} from this message', { title: label })} onClick={event => onRemove(event, film)}>
         <Film size={14} aria-hidden="true" />{title}<X size={14} aria-hidden="true" />
-      </button> : <a className="film-chip" title={label} href={filmPath(film)} key={film.id} onClick={event => open(event, filmPath(film))}>
+      </button> : <a className="film-chip" href={filmPath(film)} key={film.id} onClick={event => open(event, filmPath(film))}>
         <Film size={14} aria-hidden="true" />{title}
       </a>
     })}

@@ -131,21 +131,32 @@ function formatListDate(timestamp, includeYear, locale) {
   return formatter.format(date)
 }
 
-function prepareTitleReveal(event) {
-  const link = event.currentTarget
-  const text = link.firstElementChild
-  const overflow = text.scrollWidth - text.clientWidth
-  link.toggleAttribute('data-title-overflow', overflow > 0)
-  if (overflow <= 0) {
-    link.removeAttribute('title')
-    return
-  }
+// The title may share its link with a poster or icons. Measure only the clipped text.
+function bindTitleReveal(clip) {
+  const control = clip.closest('a, button') || clip
+  const text = clip.firstElementChild
+  function reveal(event) {
+    if (event.pointerType === 'touch') return
+    const overflow = text.scrollWidth - text.clientWidth
+    clip.toggleAttribute('data-title-overflow', overflow > 0)
+    if (overflow <= 0) return
 
-  const direction = getComputedStyle(text).direction === 'rtl' ? 1 : -1
-  link.style.setProperty('--title-offset', `${direction * overflow}px`)
-  link.style.setProperty('--title-reveal-duration', `${Math.max(700, overflow * 16)}ms`)
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) link.title = text.textContent
-  else link.removeAttribute('title')
+    const direction = getComputedStyle(text).direction === 'rtl' ? 1 : -1
+    clip.style.setProperty('--title-offset', `${direction * overflow}px`)
+    clip.style.setProperty('--title-reveal-duration', `${Math.max(700, overflow * 16)}ms`)
+  }
+  control.addEventListener('pointerenter', reveal)
+  control.addEventListener('focus', reveal)
+  return () => {
+    control.removeEventListener('pointerenter', reveal)
+    control.removeEventListener('focus', reveal)
+  }
+}
+
+export function MovieTitle({ children, className = '' }) {
+  return <span className={`title-clip ${className}`} ref={bindTitleReveal}>
+    <span className="movie-title-text" dir="auto">{children}</span>
+  </span>
 }
 
 export function MovieCard({ movie, open, withReason, reasonLocale, eager, entryDate, onEditWatchDate, onWatchDateDialog, action }) {
@@ -174,9 +185,8 @@ export function MovieCard({ movie, open, withReason, reasonLocale, eager, entryD
         <WatchlistButton movie={movie} overlay />
       </div>
     </div>
-    <a className="movie-title" href={filmPath(movie)} onClick={event => open(event, filmPath(movie))}
-      onPointerEnter={event => { if (event.pointerType !== 'touch') prepareTitleReveal(event) }} onFocus={prepareTitleReveal}>
-      <span className="movie-title-text" dir="auto">{title}</span>
+    <a className="movie-title" href={filmPath(movie)} onClick={event => open(event, filmPath(movie))}>
+      <MovieTitle>{title}</MovieTitle>
     </a>
     {facts.length > 0 && <p className="movie-facts">{facts.join(' · ')}</p>}
     {actionDate && <p className="movie-list-date">{t(entryDate.label)} <time dateTime={timestamp}>{actionDate}</time></p>}

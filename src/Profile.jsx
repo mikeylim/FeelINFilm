@@ -3,7 +3,7 @@ import { Bookmark, Eye, Film, LogOut, Pencil, Plus, Star } from 'lucide-react'
 import { useAccount } from './AccountState'
 import { useLanguage } from './Language'
 import { Modal } from './Modal'
-import { Poster, Ratings } from './Movies'
+import { MovieTitle, Poster, Ratings } from './Movies'
 import { useLibraryRatings } from './useLibraryRatings'
 import { NameFields, ProfileAvatar } from './ProfileIdentity'
 import { prepareProfileAvatar, profileAvatarTypes, profileNames } from './profile-data'
@@ -153,7 +153,7 @@ export function Profile({ profile, open, onSignIn, onSignOut }) {
                   <Poster movie={movie} />
                   <span className="profile-rank" aria-hidden="true">{index + 1}</span>
                 </div>
-                <strong className="movie-title"><span className="movie-title-text">{title}</span></strong>
+                <MovieTitle className="movie-title">{title}</MovieTitle>
                 <span className="profile-film-year">{movieYear(movie)}</span>
               </a>
               <Ratings movie={movie} />

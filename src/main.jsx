@@ -11,6 +11,7 @@ import { FilmGuideIcon } from './FilmGuideIcon'
 import { Lookup } from './Lookup'
 import { FilmDetail } from './FilmDetail'
 import { Modal } from './Modal'
+import { MovieTitle } from './Movies'
 import { Profile } from './Profile'
 import { ProfileAvatar } from './ProfileIdentity'
 import { deleteSavedChat, saveChatTurn, useChatHistory } from './useChatHistory'
@@ -403,7 +404,7 @@ function App({ path, setPath, returnPath, setReturnPath }) {
           <button className="icon-button mobile-menu" aria-label={t('Open navigation')} aria-expanded={expanded} onClick={() => setExpanded(true)}><Menu size={21} /></button>
           {filmId ? <Film size={17} /> : isLookup ? <Search size={17} /> : watchedTab ? <Eye size={17} /> :
             isWatchlist ? <Bookmark size={17} /> : isProfile ? <CircleUserRound size={17} /> : <FilmGuideIcon size={17} />}
-          <span>{label}</span>
+          {filmId ? <MovieTitle>{label}</MovieTitle> : <span>{label}</span>}
         </div>
         <div className="topbar-actions">
           <select className="language-select" aria-label={t('Site language')} value={locale} onChange={event => {
