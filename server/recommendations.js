@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import { countOnlyFollowUp } from '../shared/chat-films.js'
 import { appLocale, awardLabel, inLanguage, locales } from '../shared/locale.js'
 import { academySource, academyWinners, directOscarQuestion, explicitOscarFilters, latestOscarYear, requestsOscarWins, verifiedOscarWins } from './oscars.js'
 import { geminiKey, geminiModel, movieByImdb, normalize, providers, requireTmdb, resolveFilm, yearOf } from './providers.js'
@@ -10,14 +11,19 @@ const preferredTimeout = 16_000
 const flashLiteTimeout = 24_000
 const generationBudget = 40_000
 const maxRecommendations = 10
-const alternateCandidates = 2
+const alternateCandidates = 5
 const countWords = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ')
 const frenchCountWords = 'un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|dix sept|dix huit|dix neuf|vingt'.split('|')
-const frenchStatedCount = new RegExp(`\\b(?:recommande|propose|donne|suggere|montre|je veux|top)(?: moi)? (\\d{1,3}|${frenchCountWords.join('|')}) films?\\b`)
+const frenchStatedCount = new RegExp(`\\b(?:recommande|propose|donne|suggere|montre|je veux|top)(?: moi)? (?:environ )?(\\d{1,3}|${frenchCountWords.join('|')}) films?\\b`)
+const koreanCountWords = '한 두 세 네 다섯 여섯 일곱 여덟 아홉 열'.split(' ')
+const koreanStatedCount = new RegExp(
+  `(?:^|\\s|영화|작품|추천|총|딱|약)(\\d{1,3}|${koreanCountWords.join('|')})\\s*(?:편|개)` +
+  '(?:\\s*(?:정도|쯤|가량|만|을|를|더|로|씩))*(?=$|\\s*(?:추천|골라|알려|보여|부탁|주세요|영화|작품))'
+)
 const countToken = `(\\d{1,3}|${countWords.join('|')})`
 const statedCount = new RegExp(
   `\\b(?:top|(?:short ?list|list) of|(?:give|show) (?:me|us)|recommend(?: me)?|suggest(?: me)?|pick|find(?: me)?|need|want) ` +
-  `(?:just |only |exactly )?${countToken}\\b(?! (?:minutes?|mins?|hours?|hrs?|stars?|percent)\\b)`
+  `(?:just |only |exactly |about |around |roughly )?${countToken}\\b(?! (?:minutes?|mins?|hours?|hrs?|stars?|percent)\\b)`
 )
 let retryPreferredAfter = 0
 
@@ -58,7 +64,7 @@ const recommendationSchema = {
       properties: {
         startYear: integer, endYear: integer, maxRuntime: integer, minRuntime: integer,
         minIMDb: number, minTomatometer: integer, minLetterboxd: number, minReviewScore: number,
-        originalLanguages: names, requiredGenres: names, excludedGenres: names,
+        originalLanguages: names, requiredGenres: names, anyGenres: names, excludedGenres: names,
         directors: names, cast: names,
         oscarWinner: boolean, oscarCeremonyYear: integer, oscarStartYear: integer, oscarEndYear: integer,
         oscarCategories: names, oscarRequireAllCategories: boolean
@@ -71,14 +77,14 @@ const recommendationSchema = {
 const instructions = [
   'You are FeelINFilm, a conversational movie guide. Write in plain text.',
   'Pick real films from your full knowledge of cinema. Prefer feature films unless the user requests shorts or a short-film award category. Follow the user’s mood, taste and current request. Keep prior constraints unless the user changes them.',
-  'For a recommendation request, set count to 3 or 4 for a quick decision or a narrow request, and 5 or 6 for a typical request. Use 8 to 10 when the newest user request explicitly asks for a long list without a specific number.',
+  'For recommendations default to 6 films, even for a narrow request. Use 3 or 4 only for an explicitly quick shortlist. Use 8 to 10 for a long list.',
   `Set requestedCount only if the newest user request specifies how many films to show. Use that number up to ${maxRecommendations} as the target when selecting picks. A release year, decade, runtime, or rating is never a requested count.`,
-  `Choose the target number of relevant films in order, followed by ${alternateCandidates} alternates that meet the same constraints when available. Keep the same sizing rules for follow-ups.`,
+  `Return a ranked pool of distinct movies including ${alternateCandidates} extra matches for verification. For example, for 6 picks return 11 candidates. Keep the same sizing rules for follow-ups. Never invent films to fill the list.`,
   'For each candidate give its English or international title, its original title if different, its first release year, and one short spoiler-free reason tied to the user’s request. Exclude movies the user named as examples unless they requested those titles.',
   'When suggesting new films, use the intro to explain what connects the picks in one or two sentences. Leave counts, titles, ratings, and factual claims about award wins out of the intro. Details are looked up separately.',
   'Selected films are attached to a specific user message. They identify exactly which titles the user means by references like "this one" and "these". For a question, a comparison, or a choice among the selected films, answer directly in text, name the relevant titles, and return empty movies and filters. Use the supplied runtime in minutes when available. Keep answers spoiler-free unless the user asks for spoilers. Ask a clarifying question only when needed.',
-  'When the user asks for more films like the selected titles, use those films as examples and generate fresh candidates. Prior recommendation filters and exclusions apply to picking new films and do not limit what you can discuss about the selected films.',
-  'Set filters only for genuine requirements. For qualitative preferences like great, cozy, dark, or acclaimed pick accordingly. A year in the name of a reference movie does not filter the recommendations. A decade requirement uses its first and last years.',
+  'When the user asks for more films like the selected titles, use those films as examples and generate fresh candidates. For count-only follow-ups keep the earlier criteria and suggest fresh titles unless asked to repeat picks. Prior recommendation filters and exclusions apply to picking new films and do not limit what you can discuss about the selected films.',
+  'Set filters only for genuine requirements. Treat highly rated, great, cozy, dark, or acclaimed as preferences. For alternatives or a mix like comedy or drama (코미디나 드라마), set anyGenres to ["Comedy","Drama"] and leave requiredGenres empty. Only require both when each film must have both. A year in the name of a reference movie does not filter the recommendations. A decade requirement uses its first and last years.',
   'Use maxRuntime and minRuntime for explicit running-time limits in minutes. For under a whole number of minutes, subtract one from that number.',
   'Use originalLanguages only when the user requires original-language films. Use two-letter original language codes. Use requiredGenres for genres each pick must have, with TMDB labels such as Science Fiction and Animation. Use full credited names in directors and cast only when explicitly required.',
   'Use minIMDb, minTomatometer, or minLetterboxd only for a requested numeric threshold. Use minReviewScore on a 10-point scale only for an explicit request to include only well-reviewed movies without a specific rating source.',
@@ -141,17 +147,20 @@ function hasNames(values, requested) {
   return requested.every(term => names.has(term))
 }
 
-function recommendationLimit(reply, prompt) {
-  const token = statedCount.exec(prompt)?.[1]
-  const koreanCount = /(?:^|\s)(\d{1,3})\s*편\s*(?:(?:만|을)\s*)?(?:추천|골라|알려|보여)/.exec(prompt.normalize('NFC'))?.[1]
+function explicitCount(prompt) {
+  const token = statedCount.exec(prompt)?.[1] || new RegExp(`^${countToken} (?:more )?(?:films?|movies?|picks?|recommendations?)\\b`).exec(prompt)?.[1]
+  const koreanToken = koreanStatedCount.exec(prompt.normalize('NFC'))?.[1]
   const frenchToken = frenchStatedCount.exec(prompt)?.[1]
-  const exact = Number(token || koreanCount || frenchToken) || countWords.indexOf(token) + 1 || frenchCountWords.indexOf(frenchToken) + 1
-  if (exact > 0) return Math.min(exact, maxRecommendations)
-  if (/\b(?:short ?list|quick (?:list|picks?|decision))\b/.test(prompt)) return reply.count === 3 ? 3 : 4
-  if (Number.isSafeInteger(reply.requestedCount) && reply.requestedCount > 0) {
-    return Math.min(reply.requestedCount, maxRecommendations)
-  }
-  return [3, 4, 5, 6, 8, 9, 10].includes(reply.count) ? reply.count : 6
+  const exact = Number(token || koreanToken || frenchToken || /^\d{1,2}$/.exec(prompt)?.[0]) ||
+    countWords.indexOf(token) + 1 || koreanCountWords.indexOf(koreanToken) + 1 || frenchCountWords.indexOf(frenchToken) + 1
+  return Math.min(exact, maxRecommendations)
+}
+
+function recommendationLimit(reply, prompt, exact) {
+  if (exact) return exact
+  if (/\b(?:short ?list|quick (?:list|picks?|decision)|liste courte|selection rapide)\b|간단히|짧게 추천/.test(prompt.normalize('NFC'))) return reply.count === 3 ? 3 : 4
+  if (Number.isSafeInteger(reply.requestedCount) && reply.requestedCount > 0 && reply.requestedCount <= maxRecommendations) return reply.requestedCount
+  return [5, 6, 8, 9, 10].includes(reply.count) ? reply.count : 6
 }
 
 function explicitRuntimeLimit(prompt) {
@@ -167,6 +176,21 @@ function explicitRuntimeLimit(prompt) {
   return Number(match[2] || match[3]) - Number(strict)
 }
 
+// Models sometimes put both sides of a genre choice in the all-required list.
+function applyGenreChoice(filters, messages) {
+  if (filters.requiredGenres?.length !== 2 || filters.anyGenres?.length) return
+  const request = messages.findLast(message => message.role === 'user' && !countOnlyFollowUp(message.text))
+  const prompt = normalize(request?.text).normalize('NFC')
+  const [first, second] = list(filters, 'requiredGenres')
+  const either = prompt.includes(`${first} or ${second}`) || prompt.includes(`${second} or ${first}`)
+  const koreanChoice = /(?:코미디|드라마|액션|스릴러|공포|로맨스|판타지|애니메이션|다큐멘터리|미스터리|sf)\s*(?:나|이나|또는|혹은)/
+  const frenchChoice = /\b(?:comedie|drame|action|thriller|horreur|romance|fantastique|animation|documentaire|mystere|science fiction) ou\b/
+  if (either || koreanChoice.test(prompt) || frenchChoice.test(prompt)) {
+    filters.anyGenres = filters.requiredGenres
+    delete filters.requiredGenres
+  }
+}
+
 function matchesMovie(movie, filters) {
   const year = yearOf(movie.date)
   const earliest = positive(filters, 'startYear')
@@ -175,6 +199,7 @@ function matchesMovie(movie, filters) {
   const shortest = positive(filters, 'minRuntime')
   const languages = list(filters, 'originalLanguages')
   const excluded = list(filters, 'excludedGenres')
+  const alternatives = list(filters, 'anyGenres')
   return (
     (!earliest || year >= earliest) && (!latest || (year && year <= latest)) &&
     (!longest || (movie.runtime && movie.runtime <= longest)) && (!shortest || movie.runtime >= shortest) &&
@@ -182,6 +207,7 @@ function matchesMovie(movie, filters) {
     hasNames(movie.creditedDirectors, list(filters, 'directors')) &&
     hasNames(movie.creditedCast, list(filters, 'cast')) &&
     hasNames(movie.genres, list(filters, 'requiredGenres')) &&
+    (!alternatives.length || movie.genres.some(genre => alternatives.includes(normalize(genre)))) &&
     !movie.genres.some(genre => excluded.includes(normalize(genre)))
   )
 }
@@ -199,9 +225,10 @@ function matchesRatings(movie, filters) {
     })
 }
 
-async function askGemini(model, contents, signal, timeout, locale) {
+async function askGemini(model, contents, signal, timeout, locale, target) {
   const language = locales[locale].gemini
   const languageInstruction = `The site language is ${language}. Write the text, every movie reason, and every follow-up prompt in ${language} only. The site setting determines the output language. Do not infer it from names, film titles, or any message in the conversation, and do not switch languages on request. Keep movie title and filter fields in their matching formats as described below.`
+  const sizing = target ? `For this recommendation turn the display target is ${target}. Return ${target + alternateCandidates} distinct candidates including backups if available.` : ''
   const generationConfig = { responseMimeType: 'application/json', responseJsonSchema: recommendationSchema, maxOutputTokens: 4500 }
   const thinkingLevel = { [fallbackModel]: 'MINIMAL', 'gemini-3.8-flash': 'LOW' }[model]
   if (thinkingLevel) generationConfig.thinkingConfig = { thinkingLevel }
@@ -210,7 +237,7 @@ async function askGemini(model, contents, signal, timeout, locale) {
     {
       signal, method: 'POST',
       headers: { 'x-goog-api-key': geminiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: `${languageInstruction}\n${instructions}` }] }, contents, generationConfig })
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: `${languageInstruction}\n${instructions}\n${sizing}` }] }, contents, generationConfig })
     }, 'Gemini', timeout, { model }
   )
   try {
@@ -227,13 +254,13 @@ async function askGemini(model, contents, signal, timeout, locale) {
   }
 }
 
-async function generateRecommendation(contents, emit, signal, locale) {
+async function generateRecommendation(contents, emit, signal, locale, target) {
   const cooldown = retryPreferredAfter
   const model = Date.now() < cooldown ? fallbackModel : geminiModel
   const deadline = performance.now() + generationBudget
   try {
     const timeout = model === fallbackModel ? flashLiteTimeout : preferredTimeout
-    return { model, reply: await askGemini(model, contents, signal, timeout, locale) }
+    return { model, reply: await askGemini(model, contents, signal, timeout, locale, target) }
   } catch (error) {
     signal?.throwIfAborted()
     const retryModel = model === fallbackModel ? geminiModel : fallbackModel
@@ -247,7 +274,7 @@ async function generateRecommendation(contents, emit, signal, locale) {
     const remaining = Math.floor(deadline - performance.now())
     if (remaining <= 0) throw error
     const retryTimeout = retryModel === fallbackModel ? flashLiteTimeout : preferredTimeout
-    const reply = await askGemini(retryModel, contents, signal, Math.min(retryTimeout, remaining), locale)
+    const reply = await askGemini(retryModel, contents, signal, Math.min(retryTimeout, remaining), locale, target)
     if (model !== fallbackModel) retryPreferredAfter = Date.now() + 60_000
     return { model: retryModel, reply }
   }
@@ -351,24 +378,72 @@ async function answerOscarQuestion({ year, category, key }, emit, signal, locale
   return resultFor(movies)
 }
 
+function shortListText(locale, found, target) {
+  return inLanguage(locale, {
+    en: `I could verify ${found} of ${target} picks against your criteria.`,
+    ko: `목표한 ${target}편 중 조건에 맞는 영화는 ${found}편만 확인했어요.`,
+    fr: `Sur ${target} films, j’ai pu en vérifier ${found} qui correspondent à vos critères.`
+  })
+}
+
+// Leave time to return verified picks before the API's 54-second deadline.
+async function tryReplacements(load, started, signal) {
+  const budget = Math.min(16_000, Math.floor(started + 52_000 - performance.now()))
+  if (budget < 4_000) return []
+  const controller = new AbortController()
+  const attempt = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
+  let timer
+  const deadline = new Promise(resolve => {
+    timer = setTimeout(() => {
+      controller.abort()
+      resolve([])
+    }, budget)
+  })
+  try {
+    return await Promise.race([load(attempt, Math.min(10_000, budget - 2000)), deadline])
+  } catch (error) {
+    signal?.throwIfAborted()
+    if (controller.signal.aborted || error instanceof RequestError) return []
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export async function liveRecommendations(messages, excluded, emit = () => {}, signal, options = {}) {
+  const started = performance.now()
   const locale = appLocale(options.locale)
   const awardQuestion = requireRecommendations(messages, options)
   if (awardQuestion) return answerOscarQuestion(awardQuestion, emit, signal, locale)
   emit({ type: 'stage', stage: 'gemini' })
   const carriedFilters = filterSet(options.filters)
-  const contents = chatContents(messages, excluded, carriedFilters, options.lockFilters, options.watchedTitles)
-  const { model, reply } = await generateRecommendation(contents, emit, signal, locale)
-  signal?.throwIfAborted()
-
   const latest = messages.at(-1)
   const latestPrompt = latest?.text
+  const keepCriteria = options.lockFilters || (countOnlyFollowUp(latestPrompt) && Object.keys(carriedFilters).length > 0)
+  const contents = chatContents(messages, excluded, carriedFilters, keepCriteria, options.watchedTitles)
   const prompt = normalize(latestPrompt?.replace(/\b\d+(?:[.,]\d+|%)/g, ' '))
-  const filters = options.lockFilters ? carriedFilters : explicitOscarFilters(filterSet(reply.filters), latestPrompt)
-  const maxRuntime = options.lockFilters ? 0 : explicitRuntimeLimit(prompt)
+  const exact = explicitCount(prompt)
+  const { model, reply } = await generateRecommendation(contents, emit, signal, locale, exact)
+  signal?.throwIfAborted()
+  const filters = keepCriteria ? carriedFilters : explicitOscarFilters(filterSet(reply.filters), latestPrompt)
+  applyGenreChoice(filters, messages)
+  const maxRuntime = keepCriteria ? 0 : explicitRuntimeLimit(prompt)
   if (maxRuntime > 0) filters.maxRuntime = maxRuntime
-  const limit = recommendationLimit(reply, prompt)
-  const candidates = reply.movies.slice(0, limit + alternateCandidates).filter(movie => movie && typeof movie === 'object')
+  const limit = recommendationLimit(reply, prompt, exact)
+  const seen = new Set()
+  function freshCandidates(pool, target) {
+    const fresh = []
+    for (const movie of pool) {
+      if (typeof movie?.title !== 'string' || !movie.title.trim()) continue
+      const key = JSON.stringify([movie.title.trim().toLowerCase(), movie.year])
+      if (seen.has(key)) continue
+      seen.add(key)
+      fresh.push(movie)
+      if (fresh.length === target + alternateCandidates) break
+    }
+    return fresh
+  }
+  const candidates = freshCandidates(reply.movies, limit)
   const replyText = reply.text.trim().slice(0, 1000)
   const followUps = Array.isArray(reply.followUps) ? [...new Set(reply.followUps.filter(value => typeof value === 'string').map(value => value.trim().slice(0, 110)).filter(Boolean))].slice(0, 3) : []
   // A discussion about attached films can answer in prose without replacing the preceding recommendation criteria.
@@ -382,8 +457,10 @@ export async function liveRecommendations(messages, excluded, emit = () => {}, s
     en: 'The Academy Award wins are shown on each film card.', ko: '영화 카드에서 아카데미 수상 부문을 확인할 수 있어요.',
     fr: 'Chaque carte indique les Oscars remportés par le film.'
   }) : replyText
+  // A generated intro can promise a count before title and score checks finish.
+  const namesCount = /(?:\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:선|편|개)|\b(?:here are|these|voici|ces|picked|selected)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|un|deux|trois|quatre|cinq|sept|huit|neuf|dix)\b/i.test(text)
   const base = { source: 'gemini', locale, model, criteria: filters, followUps, awardSource,
-    text: text || inLanguage(locale, {
+    text: text && !namesCount ? text : inLanguage(locale, {
       en: 'Here are a few films to explore.', ko: '이 영화들을 추천해 드려요.', fr: 'Voici quelques films à découvrir.'
     }) }
   if (!candidates.length) return {
@@ -399,7 +476,6 @@ export async function liveRecommendations(messages, excluded, emit = () => {}, s
   const watchedIds = options.watchedIds || []
   const excludedIds = new Set([...watchedIds, ...excluded.map(movie => movie.id)])
   const needsRatings = ['minIMDb', 'minTomatometer', 'minLetterboxd', 'minReviewScore'].some(key => positive(filters, key))
-  const publish = needsRatings ? undefined : matches => emit({ type: 'cards', result: { ...base, movies: matches.map(publicCard) } })
   const verify = movie => {
     if (excludedIds.has(movie.id) || !matchesMovie(movie, filters)) return null
     if (!awardRequest) return movie
@@ -407,16 +483,38 @@ export async function liveRecommendations(messages, excluded, emit = () => {}, s
     return oscarWins.length ? { ...movie, reason: '', oscarWins } : null
   }
 
-  const matches = await verifyCandidates(candidates, verify, needsRatings ? candidates.length : limit, publish, signal, locale)
-  if (matches.length) emit({ type: 'stage', stage: 'ratings' })
-  const enriched = await withRatingsFor(matches)
-  signal?.throwIfAborted()
-  const movies = enriched.filter(movie => matchesRatings(movie, filters)).slice(0, limit).map(publicCard)
-  return {
-    ...base,
-    text: movies.length ? base.text : missesText(filters, excluded.length, watchedIds.length, locale),
-    movies
+  async function checkBatch(batch, accepted, batchSignal) {
+    const remaining = limit - accepted.length
+    const publish = needsRatings ? undefined : matches => emit({
+      type: 'cards', result: { ...base, movies: [...accepted, ...matches.map(publicCard)] }
+    })
+    const matches = await verifyCandidates(batch, verify, needsRatings ? batch.length : remaining, publish, batchSignal, locale)
+    if (matches.length) emit({ type: 'stage', stage: 'ratings' })
+    const enriched = await withRatingsFor(matches)
+    batchSignal?.throwIfAborted()
+    return enriched.filter(movie => matchesRatings(movie, filters)).slice(0, remaining).map(publicCard)
   }
+
+  const movies = await checkBatch(candidates, [], signal)
+  const missing = limit - movies.length
+  const scoresUnavailable = (filters.minLetterboxd && !providers.mdblist) ||
+    ((filters.minIMDb || filters.minTomatometer) && !providers.mdblist && !providers.omdb)
+  if (missing && !scoresUnavailable) {
+    for (const movie of movies) excludedIds.add(movie.id)
+    const attempted = candidates.map(({ title, year }) => [title, year])
+    const extra = await tryReplacements(async (attempt, timeout) => {
+      emit({ type: 'stage', stage: 'matching' })
+      const request = `Find replacements for ${missing} missing picks. Keep the original request and these hard requirements: ${JSON.stringify(filters)}. Skip all previously attempted films: ${JSON.stringify(attempted)}. Return empty text and followUps.`
+      const last = contents.at(-1)
+      const replacementContents = [...contents.slice(0, -1), { ...last, parts: [...last.parts, { text: request }] }]
+      const next = await askGemini(model, replacementContents, attempt, timeout, locale, missing)
+      return checkBatch(freshCandidates(next.movies, missing), movies, attempt)
+    }, started, signal)
+    movies.push(...extra)
+  }
+  signal?.throwIfAborted()
+  if (!movies.length) return { ...base, text: missesText(filters, excluded.length, watchedIds.length, locale), movies }
+  return { ...base, text: movies.length < limit ? shortListText(locale, movies.length, limit) : base.text, movies }
 }
 
 function awardsCoverage(locale) {

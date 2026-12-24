@@ -5,7 +5,7 @@ FeelINFilm (FIF) helps you decide what to watch. Describe your mood, a film you 
 ## Features
 
 - **Conversational recommendations.** Gemini uses the current conversation to suggest films. Verified picks appear while matching continues, and ratings fill in afterward. A request with a rating minimum waits for the scores it needs to verify the picks.
-- **Refine your picks.** Chat aims for three or four films for quick or narrow requests and five or six for typical requests. Ask for a longer list or a specific number to get up to ten verified films. **More picks** keeps the current criteria and skips titles already suggested.
+- **Refine your picks.** Chat aims for five or six films by default. Ask for a quick shortlist or specify a number up to ten. If verification leaves too few matches, chat can request one more batch under the same criteria. **More picks** keeps the current criteria and skips titles already suggested.
 - **Ask about specific films.** Select **Add to chat** on one or more recommendation cards and ask a question like “Which of these is shorter?” or “What else is like these?” The selected titles are attached to your message and stay visible in its chat history.
 - **Movie lookup.** Search by title or browse weekly trending films. Cards appear as soon as TMDB returns them, and ratings fill in afterward. Open a detail page for cast, crew, release information, awards summaries, and trailers where available.
 - **IMDb Top 250.** Browse the ranked chart under Movie Lookup, see how many you’ve watched or saved to your Watchlist, and hide watched films when picking your next one. The app uses a public MDBList mirror with the existing MDBList key. [Ranked source list](https://mdblist.com/lists/snoak/imdb-top-250-movies)

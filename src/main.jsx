@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Bookmark, CircleUserRound, Eye, Film, History, Info, Menu, Moon, Plus, Search, Sun, X } from 'lucide-react'
-import { normalizeChatFilms } from '../shared/chat-films.js'
+import { countOnlyFollowUp, normalizeChatFilms } from '../shared/chat-films.js'
 import { locales } from '../shared/locale.js'
 import { AccountDialog } from './AccountDialog'
 import { AccountProvider, useAccount } from './AccountState'
@@ -368,7 +368,7 @@ function App({ path, setPath, returnPath, setReturnPath }) {
     const films = !fresh && selectedFilms.length ? selectedFilms : undefined
     const messages = [...completed, { id: crypto.randomUUID(), role: 'user', text: prompt, films, display: more ? 'Show me more picks' : undefined }]
     const nextThread = { id, title: current?.title || prompt, messages }
-    const exclude = more ? previouslyShown(completed) : []
+    const exclude = more || (!films && countOnlyFollowUp(prompt)) ? previouslyShown(completed) : []
     putThread(nextThread)
     setActiveId(id)
     setDraft('')
@@ -389,7 +389,7 @@ function App({ path, setPath, returnPath, setReturnPath }) {
     if (!thread || syncing[activeId] || deleting.has(activeId)) return
     if (syncIssue) return syncIssue.retry()
     const excluded = errors[activeId]?.excluded ||
-      (thread.messages.at(-1)?.display ? previouslyShown(thread.messages) : [])
+      (thread.messages.at(-1)?.display || countOnlyFollowUp(thread.messages.at(-1).text) ? previouslyShown(thread.messages) : [])
     sendTurn(thread, excluded, thread.messages.at(-3)?.id || null)
   }
   return <div className="app-shell">
