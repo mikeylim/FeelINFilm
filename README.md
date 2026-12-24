@@ -4,22 +4,39 @@ FeelINFilm (FIF) helps you decide what to watch. Describe your mood, a film you 
 
 ## Features
 
+### Recommendation chat
+
 - **Conversational recommendations.** Gemini uses the current conversation to suggest films. Verified picks appear while matching continues, and ratings fill in afterward. A request with a rating minimum waits for the scores it needs to verify the picks.
-- **Refine your picks.** Chat aims for five or six films by default. Ask for a quick shortlist or specify a number up to ten. If verification leaves too few matches, chat can request one more batch under the same criteria. **More picks** keeps the current criteria and skips titles already suggested.
+- **Refine your picks.** Chat aims for five or six films by default. Ask for a quick shortlist or specify a number up to ten. Chat checks backup titles and can request one more batch if too few films qualify. If the list still comes up short, the reply reports how many films matched. **More picks** keeps the current criteria and skips titles already suggested.
 - **Ask about specific films.** Select **Add to chat** on one or more recommendation cards and ask a question like “Which of these is shorter?” or “What else is like these?” The selected titles are attached to your message and stay visible in its chat history.
+- **Follow up with a number.** After a recommendation, try “5 more movies please” or “5개 정도 추천해주세요”. Chat keeps the previous criteria and skips films already shown in the conversation.
+
+### Movie lookup and ratings
+
 - **Movie lookup.** Search by title or browse weekly trending films. Cards appear as soon as TMDB returns them, and ratings fill in afterward. Open a detail page for cast, crew, release information, awards summaries, and trailers where available.
 - **IMDb Top 250.** Browse the ranked chart under Movie Lookup, see how many you’ve watched or saved to your Watchlist, and hide watched films when picking your next one. The app uses a public MDBList mirror with the existing MDBList key. [Ranked source list](https://mdblist.com/lists/snoak/imdb-top-250-movies)
-- **Linked ratings.** Compare IMDb, Rotten Tomatoes, and Letterboxd scores in compact badges on movie cards and detail pages. A dash marks an unavailable score.
+- **Linked ratings.** Compare IMDb, Rotten Tomatoes, and Letterboxd scores in compact badges on movie cards and detail pages. Select a badge to open its source. A dash marks an unavailable score. Film details also show the TMDB community score when available.
 - **Verified Oscar picks.** Direct winner questions with a ceremony year and category use the Academy records. Awards recommendations check each film’s IMDb ID against the requested ceremony and category. Cards show the exact wins and link to the ceremony.
-- **Guest watchlist.** Save films from lookup, recommendations, or detail pages and revisit them from the sidebar.
+
+### Watchlist, Watched, and imports
+
+- **Watchlist.** Save films from lookup, recommendations, or detail pages and revisit them from the sidebar.
 - **Watched films.** Mark titles as already watched from movie cards or detail pages and open **Watched** from the sidebar. Chat excludes watched films from recommendations by default, including when you ask for **More picks**. You can turn off the filter in the composer.
 - **Search and sort your lists.** Filter Watchlist and Watched by title as you type. Use the direction button beside any sort in your lists, search results, or recommendations to flip the order. **Date watched** uses the viewing date. Films missing the selected score, date, or runtime appear last.
 - **List dates.** Watchlist and Watched record their own action timestamps. Each list displays the dates in your timezone and sorts by its action date. Older entries keep their original order after dated entries. Select **Already watched** on a card or detail page to log a film. Pick the day you saw it or close the dialog to leave the viewing date blank. You can also edit the date from the Watched list.
 - **Personal ratings.** Rate a film from 0.5 to 5 stars directly on its detail page. Rating adds the film to Watched. Your scores appear on film cards, and Watched can sort by **My rating**.
+- **CSV import.** Bring your WatchaPedia or Letterboxd lists into **Watched** and **Watchlist**. [Preview matches and resolve ambiguous titles](#import-a-csv-library) before saving.
+
+### Accounts and profiles
+
 - **Optional accounts.** Sign up with your name, email address, and password to sync saved and watched films, viewing dates, and ratings across devices.
 - **Account chat history.** Conversations started while signed in save to your account, including prompts, replies, recommended films, and film attachments. Reopen them from **Recent chats** on another device or use **More chats** to see older conversations. Deleting a chat there removes its contents from your account.
-- **Private profile.** Open your profile from your name in the top bar, add a photo, and hand-pick and rank up to ten favorite films. The profile also links to Watched and Watchlist and shows your list and rating counts.
-- **CSV import.** Bring your WatchaPedia or Letterboxd lists into **Watched** and **Watchlist**. Preview automated matches and choose the right film when a title needs review.
+- **Private profile.** Open your profile from your name in the top bar, add a photo, and choose up to ten favorite films. The profile also links to Watched and Watchlist and shows your list and rating counts.
+- **My top 10.** Choose **Edit top 10** to search for films, add or remove picks, and move them up or down. Save the order to sync it across devices. Each ranked card shows linked IMDb, Rotten Tomatoes, and Letterboxd scores below the release year.
+
+### Language and accessibility
+
+- **Long film titles.** Hover over a truncated title or focus its link or button with the keyboard to read the rest. This works on movie cards, Top 10 picks, and films attached to drafts or sent chat messages. The film detail header also reveals long titles on hover. With reduced motion enabled, the text wraps instead of scrolling.
 - **Browser-local preferences.** Switch between light and dark themes, reopen recent guest conversations, or dictate a prompt in a browser that supports speech recognition.
 - **English, Korean, and French.** Use the language selector in the top bar to switch the interface, sample prompts, voice input, and new replies. FeelINFilm requests film metadata from TMDB in the selected language. Saved chats keep their original text.
 
@@ -56,7 +73,7 @@ Open the local URL printed by Vite, usually `http://127.0.0.1:5173`. Restart the
 | `VITE_SUPABASE_URL` | Supabase project URL. Used with the publishable key to enable accounts. |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Browser-safe Supabase publishable key. |
 
-The server keeps provider credentials out of the browser bundle. Movie lookup requires TMDB. Chat requires both Gemini and TMDB. Chat starts with Gemini 3.8 Flash by default and can retry once with Gemini 3.5 Flash-Lite after a timeout, temporary failure, or rate limit on the primary model. After a successful fallback, that server instance can use Flash-Lite for one minute and retry on the primary model if Flash-Lite becomes unavailable. Gemini attempts share a 40-second budget, and the full chat request has a 54-second deadline that includes film matching and ratings.
+The server keeps provider credentials out of the browser bundle. Movie lookup requires TMDB. Chat requires both Gemini and TMDB. Chat starts with Gemini 3.8 Flash by default and can retry once with Gemini 3.5 Flash-Lite after a timeout, temporary failure, or rate limit on the primary model. After a successful fallback, that server instance can use Flash-Lite for one minute and retry on the primary model if Flash-Lite becomes unavailable. Initial generation and its fallback share a 40-second budget, and the full chat request has a 54-second deadline that includes film matching and ratings.
 
 [TMDB credentials](https://developer.themoviedb.org/docs/getting-started) · [Gemini keys](https://aistudio.google.com/api-keys) · [OMDb keys](https://www.omdbapi.com/apikey.aspx) · [MDBList keys](https://docs.mdblist.com/docs/api)
 
@@ -86,6 +103,17 @@ Public IMDb, Rotten Tomatoes, and Letterboxd scores load in batches on both film
 - “Which films won Oscars at the 2020 ceremony?”
 
 When you send a prompt, the server sends recent context from the conversation and any film attachments in that context to Gemini. With **Exclude watched films** enabled, the server also sends recent watched titles to Gemini and filters new recommendations against your active watched list. Signed-in users can reopen complete saved conversations. When you browse as a guest, the app keeps up to 15 recent chats in that browser and each site origin has its own local lists. Voice input fills the composer for review before sending. Speech recognition and microphone access depend on the browser.
+
+## Verify changes
+
+Run the automated tests and production build from the repository root.
+
+```sh
+node --test
+npm run build
+```
+
+The tests cover recommendation counts and replacements, Oscar results, CSV matching, and IMDb chart validation. For changes to film cards, check a long and a short title in **Movie lookup**, chat, and **My top 10** at desktop and mobile widths.
 
 ## Build and serve
 
