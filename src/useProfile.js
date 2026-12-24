@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { profileAvatar, profileNames, topMovieCards } from './profile-data'
 
 const columns = 'first_name,last_name,avatar,top_movies'
@@ -30,6 +30,7 @@ export function useProfile(client, user) {
   }, [client, id, retry])
 
   const data = current?.data
+  const topMovies = useMemo(() => topMovieCards(data?.top_movies), [data?.top_movies])
   const names = profileNames(data?.first_name ?? user?.user_metadata?.first_name, data?.last_name ?? user?.user_metadata?.last_name)
 
   async function save(fields) {
@@ -44,7 +45,7 @@ export function useProfile(client, user) {
     ...names,
     name: [names.first_name, names.last_name].filter(Boolean).join(' '),
     avatar: profileAvatar(data?.avatar),
-    topMovies: topMovieCards(data?.top_movies),
+    topMovies,
     loading: Boolean(id && !current),
     error: current?.error,
     reload: () => setRetry(count => count + 1),

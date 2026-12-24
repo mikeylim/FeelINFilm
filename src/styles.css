@@ -494,12 +494,12 @@ li:hover .history-remove, li:focus-within .history-remove { opacity: 1; }
 .profile-section-heading h2, .profile-content .empty-state h1 { font-size: clamp(1.9rem, 4vw, 2.65rem); }
 .profile-content .empty-state h1 { margin-bottom: 6px; color: var(--text); }
 .profile-grid {
-  list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 164px), 1fr));
   gap: 17px clamp(9px, 2vw, 16px);
 }
 .profile-grid li { min-width: 0; }
-.profile-grid a { display: block; border-radius: 10px; }
-.profile-grid a:hover .movie-title { color: var(--accent); }
+.profile-grid li > a { display: block; border-radius: 10px; }
+.profile-grid li > a:hover .movie-title { color: var(--accent); }
 .profile-rank, .chart-rank {
   position: absolute; top: 7px; left: 7px; min-width: 25px; min-height: 25px; display: grid; place-items: center;
   border-radius: 6px; background: #101713e8; border: 1px solid #b4dbbb54; color: #eaf7e8; font-size: .78rem; font-weight: 700;
@@ -643,7 +643,6 @@ li:hover .history-remove, li:focus-within .history-remove { opacity: 1; }
   .lookup-intro { margin-bottom: 32px; }
   .chat-content { padding-top: 22px; }
   .sticky-composer { padding-bottom: max(12px,env(safe-area-inset-bottom)); }
-  .profile-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 465px) {
   .import-dialog .dialog-inner { padding: 14px; }
@@ -659,7 +658,7 @@ li:hover .history-remove, li:focus-within .history-remove { opacity: 1; }
   .profile-trigger .account-trigger-label { display: block; max-width: 74px; }
   .profile-header { grid-template-columns: auto minmax(0, 1fr); }
   .profile-header > .button { grid-column: 2; justify-self: start; }
-  .profile-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .profile-dialog .dialog-inner { padding: 14px; }
   .hero { min-height: 243px; background-position: 67% 27%; }
   .hero h1 { font-size: clamp(3.2rem, 12vw, 4.2rem); }

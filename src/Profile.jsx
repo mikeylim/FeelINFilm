@@ -3,7 +3,8 @@ import { Bookmark, Eye, Film, LogOut, Pencil, Plus, Star } from 'lucide-react'
 import { useAccount } from './AccountState'
 import { useLanguage } from './Language'
 import { Modal } from './Modal'
-import { Poster } from './Movies'
+import { Poster, Ratings } from './Movies'
+import { useLibraryRatings } from './useLibraryRatings'
 import { NameFields, ProfileAvatar } from './ProfileIdentity'
 import { prepareProfileAvatar, profileAvatarTypes, profileNames } from './profile-data'
 import { TopMoviesDialog } from './TopMoviesDialog'
@@ -100,6 +101,7 @@ export function Profile({ profile, open, onSignIn, onSignOut }) {
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState(false)
   const { name, avatar, first_name: first, last_name: last, topMovies } = profile
+  const { movies, status, retry } = useLibraryRatings(topMovies, signingOut || profile.loading, locale)
 
   async function signOut() {
     setSigningOut(true)
@@ -143,7 +145,7 @@ export function Profile({ profile, open, onSignIn, onSignOut }) {
           <p>{t('Your profile couldn’t be loaded.')}</p>
           <button type="button" className="button secondary" onClick={profile.reload}>{t('Try again')}</button>
         </div> : topMovies.length ? <ol className="profile-grid">
-          {topMovies.map((movie, index) => {
+          {movies.map((movie, index) => {
             const title = movieTitle(movie, locale)
             return <li key={movie.id}>
               <a href={filmPath(movie)} onClick={event => open(event, filmPath(movie))} title={title}>
@@ -154,6 +156,7 @@ export function Profile({ profile, open, onSignIn, onSignOut }) {
                 <strong className="movie-title"><span className="movie-title-text">{title}</span></strong>
                 <span className="profile-film-year">{movieYear(movie)}</span>
               </a>
+              <Ratings movie={movie} />
             </li>
           })}
         </ol> : <div className="empty-state">
@@ -163,6 +166,9 @@ export function Profile({ profile, open, onSignIn, onSignOut }) {
             <Plus size={17} aria-hidden="true" />{t('Add favorite films')}
           </button>
         </div>}
+      {status === 'failed' && <div className="library-ratings-status" role="status">
+        {t('Couldn’t load some film ratings.')} <button type="button" className="text-link" onClick={retry}>{t('Try again')}</button>
+      </div>}
     </section>
     <footer className="profile-footer">
       <button type="button" className="button secondary" disabled={signingOut || librarySaving} onClick={signOut}>
