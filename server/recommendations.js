@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { countOnlyFollowUp, followUpPrompts } from '../shared/chat-films.js'
 import { appLocale, awardLabel, inLanguage, locales } from '../shared/locale.js'
 import { academySource, academyWinners, directOscarQuestion, explicitOscarFilters, latestOscarYear, requestsOscarWins, verifiedOscarWins } from './oscars.js'
-import { geminiKey, geminiModel, movieByImdb, normalize, providers, requireTmdb, resolveFilm, yearOf } from './providers.js'
+import { defaultGeminiModel, geminiKey, geminiModel, movieByImdb, normalize, providers, requireTmdb, resolveFilm, yearOf } from './providers.js'
 import { withRatingsFor } from './ratings.js'
 import { providerJson, RequestError } from './upstream.js'
 
@@ -11,7 +11,13 @@ const preferredTimeout = 16_000
 const flashLiteTimeout = 24_000
 const generationBudget = 40_000
 const maxRecommendations = 10
-const alternateCandidates = 5
+const defaultPicks = 5
+const maxCandidates = 15
+
+// Reserve a full batch for verification even when only a few slots are missing.
+function candidateCount(target) {
+  return Math.min(maxCandidates, target + (target < 4 ? 5 : 8))
+}
 const countWords = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ')
 const frenchCountWords = 'un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|dix sept|dix huit|dix neuf|vingt'.split('|')
 const frenchStatedCount = new RegExp(`\\b(?:recommande|propose|donne|suggere|montre|je veux|top)(?: moi)? (?:environ )?(\\d{1,3}|${frenchCountWords.join('|')}) films?\\b`)
@@ -49,7 +55,7 @@ const recommendationSchema = {
   properties: {
     text: string,
     movies: {
-      type: 'array', maxItems: maxRecommendations + alternateCandidates,
+      type: 'array', maxItems: maxCandidates,
       items: {
         type: 'object',
         properties: { title: string, originalTitle: string, year: integer, reason: string },
@@ -77,9 +83,10 @@ const recommendationSchema = {
 const instructions = [
   'You are FeelINFilm, a conversational movie guide. Write in plain text.',
   'Pick real films from your full knowledge of cinema. Prefer feature films unless the user requests shorts or a short-film award category. Follow the user’s mood, taste and current request. Keep prior constraints unless the user changes them.',
-  'For recommendations default to 6 films, even for a narrow request. Use 3 or 4 only for an explicitly quick shortlist. Use 8 to 10 for a long list.',
+  `Default to ${defaultPicks} recommendations even on narrow follow-ups. For an explicit quick shortlist show 4. Respect smaller explicit numbers. Use 8 to 10 for a long list.`,
   `Set requestedCount only if the newest user request specifies how many films to show. Use that number up to ${maxRecommendations} as the target when selecting picks. A release year, decade, runtime, or rating is never a requested count.`,
-  `Return a ranked pool of distinct movies including ${alternateCandidates} extra matches for verification. For example, for 6 picks return 11 candidates. Keep the same sizing rules for follow-ups. Never invent films to fill the list.`,
+  `For recommendations return a ranked pool of ${candidateCount(defaultPicks)} distinct candidates by default, including backups for verification. Give every backup the same care as the first pick. Never invent films to fill the list.`,
+  'Vary the selections across release periods, countries, storytelling styles and directors where the request allows. Prefer different films over several sequels in one series. Distinguish a required theme from a viewing occasion. For example, in animated holiday movies the holiday must matter to the plot. Explain how each film fits the requested theme.',
   'For each candidate give its English or international title, its original title if different, its first release year, and one short spoiler-free reason tied to the user’s request. Exclude movies the user named as examples unless they requested those titles.',
   'When suggesting new films, use the intro to explain what connects the picks in one or two sentences. Leave counts, titles, ratings, and factual claims about award wins out of the intro. Details are looked up separately.',
   'Selected films are attached to a specific user message. They identify exactly which titles the user means by references like "this one" and "these". For a question, a comparison, or a choice among the selected films, answer directly in text, name the relevant titles, and return empty movies and filters. Use the supplied runtime in minutes when available. Keep answers spoiler-free unless the user asks for spoilers. Ask a clarifying question only when needed.',
@@ -160,9 +167,14 @@ function explicitCount(prompt) {
 
 function recommendationLimit(reply, prompt, exact) {
   if (exact) return exact
-  if (/\b(?:short ?list|quick (?:list|picks?|decision)|liste courte|selection rapide)\b|간단히|짧게 추천/.test(prompt.normalize('NFC'))) return reply.count === 3 ? 3 : 4
-  if (Number.isSafeInteger(reply.requestedCount) && reply.requestedCount > 0 && reply.requestedCount <= maxRecommendations) return reply.requestedCount
-  return [5, 6, 8, 9, 10].includes(reply.count) ? reply.count : 6
+  if (/\b(?:short ?list|quick (?:list|picks?|decision)|liste courte|selection rapide)\b|간단히|짧게 추천/.test(prompt.normalize('NFC'))) return 4
+  // A small model-generated list is not evidence that the user asked for fewer picks.
+  const requested = reply.requestedCount
+  if (Number.isSafeInteger(requested) && requested > 0 && requested <= maxRecommendations) {
+    const shortRequest = /\b(?:one|two|three|couple|pair|single|un|une|deux|trois|[123])\b|(?:한|두|세|[123])\s*(?:개|편)/.test(prompt.normalize('NFC'))
+    if (requested >= 4 || shortRequest) return requested
+  }
+  return [8, 9, 10].includes(reply.count) ? reply.count : defaultPicks
 }
 
 function explicitRuntimeLimit(prompt) {
@@ -230,9 +242,11 @@ function matchesRatings(movie, filters) {
 async function askGemini(model, contents, signal, timeout, locale, target) {
   const language = locales[locale].gemini
   const languageInstruction = `The site language is ${language}. Write the text, every movie reason, and every follow-up prompt in ${language} only. The site setting determines the output language. Do not infer it from names, film titles, or any message in the conversation, and do not switch languages on request. Keep movie title and filter fields in their matching formats as described below.`
-  const sizing = target ? `For this recommendation turn the display target is ${target}. Return ${target + alternateCandidates} distinct candidates including backups if available.` : ''
+  const sizing = target
+    ? `For this turn the display target is ${target}. Return ${candidateCount(target)} distinct candidates including backups if available.`
+    : ''
   const generationConfig = { responseMimeType: 'application/json', responseJsonSchema: recommendationSchema, maxOutputTokens: 4500 }
-  const thinkingLevel = { [fallbackModel]: 'MINIMAL', 'gemini-3.8-flash': 'LOW' }[model]
+  const thinkingLevel = { [fallbackModel]: 'MINIMAL', [defaultGeminiModel]: 'LOW' }[model]
   if (thinkingLevel) generationConfig.thinkingConfig = { thinkingLevel }
   const result = await providerJson(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
@@ -402,7 +416,7 @@ async function tryReplacements(load, started, signal) {
     }, budget)
   })
   try {
-    return await Promise.race([load(attempt, Math.min(10_000, budget - 2000)), deadline])
+    return await Promise.race([load(attempt, Math.min(13_000, budget - 3000)), deadline])
   } catch (error) {
     signal?.throwIfAborted()
     if (controller.signal.aborted || error instanceof RequestError) return []
@@ -441,7 +455,7 @@ export async function liveRecommendations(messages, excluded, emit = () => {}, s
       if (seen.has(key)) continue
       seen.add(key)
       fresh.push(movie)
-      if (fresh.length === target + alternateCandidates) break
+      if (fresh.length === candidateCount(target)) break
     }
     return fresh
   }
@@ -504,13 +518,21 @@ export async function liveRecommendations(messages, excluded, emit = () => {}, s
   if (missing && !scoresUnavailable) {
     for (const movie of movies) excludedIds.add(movie.id)
     const attempted = candidates.map(({ title, year }) => [title, year])
+    const refillTarget = Math.max(defaultPicks, missing)
     const extra = await tryReplacements(async (attempt, timeout) => {
       emit({ type: 'stage', stage: 'matching' })
-      const request = `Find replacements for ${missing} missing picks. Keep the original request and these hard requirements: ${JSON.stringify(filters)}. Skip all previously attempted films: ${JSON.stringify(attempted)}. Return empty text and followUps.`
+      const request = [
+        `Find ${candidateCount(refillTarget)} fresh candidates for the ${missing} open slots, including backups for verification.`,
+        'Look beyond the obvious choices. Include less familiar films that still fit the latest request.',
+        `Keep these hard requirements: ${JSON.stringify(filters)}. Skip previously attempted films: ${JSON.stringify(attempted)}.`,
+        'Return empty text and followUps.'
+      ].join(' ')
       const last = contents.at(-1)
       const replacementContents = [...contents.slice(0, -1), { ...last, parts: [...last.parts, { text: request }] }]
-      const next = await askGemini(model, replacementContents, attempt, timeout, locale, missing)
-      return checkBatch(freshCandidates(next.movies, missing), movies, attempt)
+      // The refill has less time than a normal turn. Use the faster model for the default pair.
+      const refillModel = model === defaultGeminiModel ? fallbackModel : model
+      const next = await askGemini(refillModel, replacementContents, attempt, timeout, locale, refillTarget)
+      return checkBatch(freshCandidates(next.movies, refillTarget), movies, attempt)
     }, started, signal)
     movies.push(...extra)
   }

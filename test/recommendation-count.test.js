@@ -76,14 +76,14 @@ test('saved suggestions use direct requests in Korean and French and skip unsupp
 })
 
 for (const { prompt, fields, total } of [
-  { prompt: 'I want a quick shortlist of cozy movies.', fields: { count: 3 }, total: 3 },
+  { prompt: 'I want a quick shortlist of cozy movies.', fields: { count: 3 }, total: 4 },
   { prompt: 'Recommend some thrillers.', fields: { count: 5 }, total: 5 },
-  { prompt: 'Recommend cozy Christmas dramas.', fields: { count: 3 }, total: 6 },
+  { prompt: 'Recommend cozy Christmas dramas.', fields: { count: 3 }, total: 5 },
   { prompt: '영화 다섯 편 정도 추천해줘', fields: { count: 3 }, total: 5 },
   { prompt: '영화7개만 골라주세요', fields: { count: 3 }, total: 7 },
   { prompt: 'Give me around five more films.', fields: { count: 3 }, total: 5 },
   { prompt: '5 more movies please.', fields: { count: 3 }, total: 5 },
-  { prompt: 'Recommend movies like 1917.', fields: {}, total: 6 },
+  { prompt: 'Recommend movies like 1917.', fields: {}, total: 5 },
   { prompt: 'I want 8.5+ IMDb recommendations.', fields: { count: 5 }, total: 5 },
   { prompt: 'Make a long list of mystery films.', fields: { count: 8 }, total: 8 },
   { prompt: 'Pick one movie to watch tonight.', fields: { count: 4, requestedCount: 1 }, total: 1 },
@@ -97,7 +97,7 @@ for (const { prompt, fields, total } of [
     const expected = movies.slice(0, total).map(movie => movie.id)
     assert.deepEqual(reply.movies.map(movie => movie.id), expected)
     assert.deepEqual(events.findLast(event => event.type === 'cards').result.movies.map(movie => movie.id), expected)
-    assert.equal(searches.length, total + 5)
+    assert.equal(searches.length, total < 4 ? total + 5 : Math.min(15, total + 8))
   })
 }
 
@@ -126,6 +126,33 @@ test('a count-only follow-up preserves either genre without requiring both or ac
   const reply = await liveRecommendations(messages, [])
   assert.deepEqual(reply.criteria, { anyGenres: ['Comedy', 'Drama'] })
   assert.deepEqual(reply.movies.map(movie => movie.id), [1, 2, 4, 5, 7].map(index => movies[index].id))
+})
+
+test('animated holiday follow-up fills five slots even if Gemini picks two and popular films are unavailable', async t => {
+  const { movies, conversations } = mockRecommendations(t, (picks, turn) => ({
+    count: 2, requestedCount: 2,
+    movies: turn === 1 ? picks.slice(0, 2) : picks,
+    filters: turn === 1 ? { requiredGenres: ['Animation'] } : {}
+  }))
+  movies.forEach((movie, index) => { movie.genres = [{ id: index === 2 ? 18 : 16 }] })
+  const messages = [...ask('Christmas Eve films'), { role: 'assistant', text: 'My picks.' }, ...ask('Show me animated holiday movies')]
+  const reply = await liveRecommendations(messages, [movies[3]], undefined, undefined, {
+    watchedIds: movies.slice(4, 10).map(movie => movie.id)
+  })
+  assert.equal(conversations.length, 2)
+  const refill = conversations[1].at(-1).parts.at(-1).text
+  assert.match(refill, /13 fresh candidates/)
+  assert.match(refill, /Animation/)
+  assert.deepEqual(reply.movies.map(movie => movie.id), [0, 1, 10, 11, 12].map(index => movies[index].id))
+})
+
+test('a broad prompt gets five verified choices from the first batch despite eight exclusions', async t => {
+  const { movies, conversations } = mockRecommendations(t, { count: 2 })
+  const reply = await liveRecommendations(ask('Recommend a variety of animated films.'), [], undefined, undefined, {
+    watchedIds: movies.slice(0, 8).map(movie => movie.id)
+  })
+  assert.equal(conversations.length, 1)
+  assert.deepEqual(reply.movies.map(movie => movie.id), movies.slice(8, 13).map(movie => movie.id))
 })
 
 test('a short batch gets fresh replacements under the original constraints without repeating picks', async t => {
@@ -224,7 +251,7 @@ test('a shortlist keeps a stated runtime even when Gemini confuses the number wi
   const reply = await liveRecommendations(ask('I need a quick shortlist of cozy movies under 90 minutes.'), [])
   assert.equal(reply.criteria.maxRuntime, 89)
   assert.deepEqual(reply.movies.map(movie => movie.id), movies.slice(0, 4).map(movie => movie.id))
-  assert.equal(searches.length, 9)
+  assert.equal(searches.length, 12)
 })
 
 test('More picks retains the runtime filter and excludes suggested and watched films', async t => {
@@ -268,7 +295,7 @@ test('a suggested Christmas refinement rejects a repeated batch and refills with
     const parts = turn.at(-1).parts.map(part => part.text).join(' ')
     assert.match(parts, /Exclude.*The Noel Diary.*Green Book/)
   }
-  assert.deepEqual(reply.movies.map(movie => movie.id), movies.slice(5, 11).map(movie => movie.id))
+  assert.deepEqual(reply.movies.map(movie => movie.id), movies.slice(5, 10).map(movie => movie.id))
 })
 
 test('a restored long chat keeps older IDs out of streamed picks without sending all titles to Gemini', async t => {
@@ -287,7 +314,7 @@ test('a restored long chat keeps older IDs out of streamed picks without sending
   for (const event of events.filter(event => event.type === 'cards')) {
     assert.ok(event.result.movies.every(movie => movie.id !== movies[0].id))
   }
-  assert.equal(reply.movies.length, 6)
+  assert.equal(reply.movies.length, 5)
   assert.ok(!JSON.stringify(conversations[0]).includes('"' + movies[0].title + '"'))
   assert.deepEqual(recommendationHistory(ask('A new conversation')), { exclude: [], earlierIds: [] })
 })
@@ -329,5 +356,5 @@ test('recommendations based on attached films still verify matches and apply wat
     watchedIds: [movies[0].id]
   })
   assert.match(conversations[0][0].parts[1].text, /"id":27205,"title":"Inception","year":2010/)
-  assert.deepEqual(reply.movies.map(movie => movie.id), movies.slice(1, 7).map(movie => movie.id))
+  assert.deepEqual(reply.movies.map(movie => movie.id), movies.slice(1, 6).map(movie => movie.id))
 })
