@@ -6,6 +6,7 @@ FeelINFilm (FIF) helps you decide what to watch. Describe your mood, a film you 
 
 ### Recommendation chat
 
+- **Film-focused chat.** The first unrelated request in a conversation can receive a short courtesy answer and a reminder. Later unrelated requests receive only the reminder. The server handles simple whole-number calculations locally. Gemini assesses other requests in the same call that generates the reply. Off-topic exchanges stay visible in the chat and are omitted from later model context.
 - **Conversational recommendations.** Gemini uses the current conversation to suggest films. Verified picks appear while matching continues, and ratings fill in afterward. A request with a rating minimum waits for the scores it needs to verify the picks.
 - **Refine your picks.** Chat aims for five varied films by default and four for a quick shortlist. Ask for a specific number from one to ten. For a typical request, chat checks up to 13 candidates and can ask for one more batch if too few qualify. With the default models, Flash-Lite handles this extra batch within the same request deadline. Chat keeps your filters and reports how many films matched if the list still comes up short. **More picks** keeps the current criteria and skips titles already suggested.
 - **Ask about specific films.** Select **Add to chat** on one or more recommendation cards and ask a question like “Which of these is shorter?” or “What else is like these?” The selected titles are attached to your message and stay visible in its chat history.

@@ -219,7 +219,7 @@ export async function handleApi(request, response) {
         .filter(title => typeof title === 'string' && title.trim() && title.length <= 180) : []
       const options = {
         filters: data.criteria, lockFilters: data.lockCriteria === true && Boolean(data.criteria),
-        watchedIds, watchedTitles, earlierIds, locale
+        watchedIds, watchedTitles, earlierIds, locale, alreadyRedirected: data.alreadyRedirected === true
       }
       const messages = data.messages.map(({ role, text, films }) => ({
         role, text, films: role === 'user' ? normalizeChatFilms(films) : []

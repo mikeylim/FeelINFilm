@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Bookmark, CircleUserRound, Eye, Film, History, Info, Menu, Moon, Plus, Search, Sun, X } from 'lucide-react'
-import { normalizeChatFilms, recommendationHistory } from '../shared/chat-films.js'
+import { filmChatContext, normalizeChatFilms, recommendationHistory } from '../shared/chat-films.js'
 import { locales } from '../shared/locale.js'
 import { AccountDialog } from './AccountDialog'
 import { AccountProvider, useAccount } from './AccountState'
@@ -294,8 +294,9 @@ function App({ path, setPath, returnPath, setReturnPath }) {
     setErrors(values => ({ ...values, [id]: null }))
     const liveHistory = messages.filter(message => message.source !== 'preview')
     const criteria = liveHistory.findLast(message => message.role === 'assistant')?.criteria
-    const turns = liveHistory.slice(-12)
-    if (turns[0] !== liveHistory[0]) turns.unshift(liveHistory[0])
+    const { filmHistory, alreadyRedirected } = filmChatContext(liveHistory)
+    const turns = filmHistory.slice(-12)
+    if (turns[0] !== filmHistory[0]) turns.unshift(filmHistory[0])
     const context = turns.map(message => ({
       role: message.role,
       films: message.films,
@@ -324,6 +325,7 @@ function App({ path, setPath, returnPath, setReturnPath }) {
       controller.signal.throwIfAborted()
       setPending(values => ({ ...values, [id]: { stage: 'gemini' } }))
       const result = await requestRecommendations({
+        alreadyRedirected,
         messages: context, ...recommendationHistory(messages), watched, criteria, lockCriteria: Boolean(criteria && messages.at(-1).display)
       }, controller.signal, event => {
         if (!alive()) return

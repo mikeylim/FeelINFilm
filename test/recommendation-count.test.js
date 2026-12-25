@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { Readable, Writable } from 'node:stream'
 import test from 'node:test'
-import { countOnlyFollowUp, followUpPrompts, maxChatFilms, recommendationHistory } from '../shared/chat-films.js'
+import { countOnlyFollowUp, filmChatContext, followUpPrompts, maxChatFilms, recommendationHistory } from '../shared/chat-films.js'
 
 process.env.GEMINI_API_KEY = 'gemini-test-key'
 process.env.TMDB_READ_ACCESS_TOKEN = 'tmdb-test-token'
@@ -276,6 +276,53 @@ async function requestChat(body) {
   await handleApi(request, response)
   return JSON.parse(Buffer.concat(chunks))
 }
+
+test('the screenshot calculation gets one local answer, then only a reminder in that chat', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('No provider call expected'))
+  const messages = ask('what is (10 - sqrt(25))^2')
+  const first = await requestChat({ messages, criteria: { maxRuntime: 100 } })
+  assert.match(first.text, /^The answer is 25\. FeelINFilm/)
+  assert.deepEqual(first.movies, [])
+  assert.deepEqual(first.followUps, [])
+  assert.deepEqual(first.criteria, { maxRuntime: 100 })
+  const chat = [...ask('Cozy films'), { role: 'assistant', text: 'Here are my picks.' },
+    ...messages, { ...first, role: 'assistant' }, ...ask('2 + 2')]
+  const { filmHistory, alreadyRedirected } = filmChatContext(chat)
+  assert.equal(alreadyRedirected, true)
+  assert.deepEqual(filmHistory, [chat[0], chat[1], chat.at(-1)])
+  const next = await requestChat({ messages: filmHistory, alreadyRedirected })
+  assert.equal(next.text, first.text.slice('The answer is 25. '.length))
+  assert.equal(fetch.mock.callCount(), 0)
+})
+
+test('unrelated prose gets a single short answer with no cards or unrelated suggestions', async t => {
+  const { conversations, searches } = mockRecommendations(t, {
+    offTopic: true, text: 'Paris is the capital of France. Here is more information.', followUps: ['Show me Paris.']
+  })
+  const messages = ask('What is the capital of France?')
+  const first = await liveRecommendations(messages, [])
+  assert.match(first.text, /^Paris is the capital of France\. FeelINFilm/)
+  assert.deepEqual(first.followUps, [])
+  const second = await liveRecommendations(messages, [], undefined, undefined, { alreadyRedirected: true })
+  assert.match(second.text, /^FeelINFilm/)
+  assert.equal(conversations.length, 2)
+  assert.deepEqual(searches, [])
+})
+
+test('a year, a film title, and a short refinement stay in scope', async t => {
+  const { conversations } = mockRecommendations(t, { text: 'Let’s explore.', movies: [], offTopic: false })
+  for (const prompt of ['1917', '8 1/2', '5 more please', 'Which film is under 90 minutes?']) {
+    await liveRecommendations(ask(prompt), [])
+  }
+  assert.equal(conversations.length, 4)
+})
+
+test('local reminders respect the selected language', async () => {
+  for (const [locale, pattern] of [['ko', /정답은 25/], ['fr', /Le résultat est 25/]]) {
+    const reply = await liveRecommendations(ask('5 * 5'), [], undefined, undefined, { locale })
+    assert.match(reply.text, pattern)
+  }
+})
 
 test('a suggested Christmas refinement rejects a repeated batch and refills with fresh movies', async t => {
   const { movies, conversations } = mockRecommendations(t, (picks, turn) => ({

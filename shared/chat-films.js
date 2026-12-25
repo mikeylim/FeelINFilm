@@ -63,3 +63,10 @@ export function normalizeChatFilms(value) {
   }
   return [...films.values()]
 }
+
+// Keep the full transcript on screen, but omit unrelated exchanges from later Gemini calls.
+export function filmChatContext(messages) {
+  const filmHistory = messages.filter((message, index) =>
+    message.source !== 'off-topic' && !(message.role === 'user' && messages[index + 1]?.source === 'off-topic'))
+  return { filmHistory, alreadyRedirected: filmHistory.length !== messages.length }
+}

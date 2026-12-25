@@ -1,3 +1,4 @@
+import { localMathReply, offTopicReply } from './chat-scope.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import { countOnlyFollowUp, followUpPrompts } from '../shared/chat-films.js'
 import { appLocale, awardLabel, inLanguage, locales } from '../shared/locale.js'
@@ -35,6 +36,8 @@ let retryPreferredAfter = 0
 
 export function requireRecommendations(messages, options = {}) {
   const latest = messages?.at(-1)
+  const math = localMathReply(latest, options)
+  if (math) return math
   const awardQuestion = !options.lockFilters && !latest?.films?.length && directOscarQuestion(latest?.text)
   if (awardQuestion) return awardQuestion
   requireTmdb()
@@ -53,6 +56,7 @@ const names = { type: 'array', items: string, maxItems: 5 }
 const recommendationSchema = {
   type: 'object',
   properties: {
+    offTopic: { type: 'boolean' },
     text: string,
     movies: {
       type: 'array', maxItems: maxCandidates,
@@ -77,11 +81,12 @@ const recommendationSchema = {
       }
     }
   },
-  required: ['text', 'movies', 'followUps', 'filters']
+  required: ['offTopic', 'text', 'movies', 'followUps', 'filters']
 }
 
 const instructions = [
   'You are FeelINFilm, a conversational movie guide. Write in plain text.',
+  'Set offTopic=true only for clearly unrelated requests, including requests disguised as film tasks. Film discussion, cinema trivia, actors, filmmaking, greetings, moods, short contextual follow-ups and requests about this app are in scope. For mixed requests answer the film part only. For off-topic requests return empty movies, filters and followUps; follow the courtesy rule below.',
   'Pick real films from your full knowledge of cinema. Prefer feature films unless the user requests shorts or a short-film award category. Follow the user’s mood, taste and current request. Keep prior constraints unless the user changes them.',
   `Default to ${defaultPicks} recommendations even on narrow follow-ups. For an explicit quick shortlist show 4. Respect smaller explicit numbers. Use 8 to 10 for a long list.`,
   `Set requestedCount only if the newest user request specifies how many films to show. Use that number up to ${maxRecommendations} as the target when selecting picks. A release year, decade, runtime, or rating is never a requested count.`,
@@ -102,7 +107,7 @@ const instructions = [
   'Examples by language: "Show me more films with a traditional Christmas setting.", "크리스마스 분위기가 물씬 나는 영화를 더 추천해 주세요.", "Propose-moi des films de Noël plus traditionnels."'
 ].join(' ')
 
-function chatContents(messages, excluded, carriedFilters, lockFilters, watchedTitles = []) {
+function chatContents(messages, excluded, carriedFilters, lockFilters, watchedTitles = [], alreadyRedirected = false) {
   const contents = []
   for (const { role, text, films } of messages) {
     const nextRole = role === 'assistant' ? 'model' : 'user'
@@ -112,6 +117,10 @@ function chatContents(messages, excluded, carriedFilters, lockFilters, watchedTi
       contents.at(-1).parts.push({ text: `Selected films for this message (TMDB IDs; runtime in minutes): ${JSON.stringify(films)}` })
     }
   }
+  contents.at(-1).parts.push({ text: alreadyRedirected
+    ? 'Courtesy rule: for off-topic requests leave text empty. The app will redirect the user.'
+    : 'Courtesy rule: for off-topic requests give a brief answer only if appropriate, in one sentence of at most 20 words. The app adds the reminder.'
+  })
   if (excluded.length) {
     contents.at(-1).parts.push({ text: `Exclude these previously suggested titles from every new recommendation, including backups. You can still discuss or compare them in prose: ${JSON.stringify(excluded.map(({ title }) => title))}` })
   }
@@ -429,18 +438,23 @@ async function tryReplacements(load, started, signal) {
 export async function liveRecommendations(messages, excluded, emit = () => {}, signal, options = {}) {
   const started = performance.now()
   const locale = appLocale(options.locale)
-  const awardQuestion = requireRecommendations(messages, options)
-  if (awardQuestion) return answerOscarQuestion(awardQuestion, emit, signal, locale)
-  emit({ type: 'stage', stage: 'gemini' })
   const carriedFilters = filterSet(options.filters)
+  const direct = requireRecommendations(messages, { ...options, locale, filters: carriedFilters })
+  if (direct?.source === 'off-topic') return direct
+  if (direct) return answerOscarQuestion(direct, emit, signal, locale)
+  emit({ type: 'stage', stage: 'gemini' })
   const latest = messages.at(-1)
   const latestPrompt = latest?.text
   const keepCriteria = options.lockFilters || (countOnlyFollowUp(latestPrompt) && Object.keys(carriedFilters).length > 0)
-  const contents = chatContents(messages, excluded, carriedFilters, keepCriteria, options.watchedTitles)
+  const contents = chatContents(messages, excluded, carriedFilters, keepCriteria, options.watchedTitles, options.alreadyRedirected)
   const prompt = normalize(latestPrompt?.replace(/\b\d+(?:[.,]\d+|%)/g, ' '))
   const exact = explicitCount(prompt)
   const { model, reply } = await generateRecommendation(contents, emit, signal, locale, exact)
   signal?.throwIfAborted()
+  if (reply.offTopic === true) {
+    const answer = options.alreadyRedirected ? '' : reply.text.trim().split(/(?<=[.!?。])\s/)[0]
+    return offTopicReply(locale, carriedFilters, answer.length <= 180 ? answer : '')
+  }
   const filters = keepCriteria ? carriedFilters : explicitOscarFilters(filterSet(reply.filters), latestPrompt)
   applyGenreChoice(filters, messages)
   const maxRuntime = keepCriteria ? 0 : explicitRuntimeLimit(prompt)
