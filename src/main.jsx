@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Bookmark, CircleUserRound, Eye, Film, History, Info, Menu, Moon, Plus, Search, Sun, X } from 'lucide-react'
-import { countOnlyFollowUp, normalizeChatFilms } from '../shared/chat-films.js'
+import { normalizeChatFilms, recommendationHistory } from '../shared/chat-films.js'
 import { locales } from '../shared/locale.js'
 import { AccountDialog } from './AccountDialog'
 import { AccountProvider, useAccount } from './AccountState'
@@ -92,11 +92,6 @@ function About({ providers, onClose }) {
           : part)}</p>
     </div>
   </Modal>
-}
-
-function previouslyShown(messages) {
-  const movies = messages.flatMap(message => message.movies || [])
-  return [...new Map(movies.map(({ id, title }) => [id, { id, title }])).values()].slice(-75)
 }
 
 function App({ path, setPath, returnPath, setReturnPath }) {
@@ -288,7 +283,7 @@ function App({ path, setPath, returnPath, setReturnPath }) {
     return persistTurn(chat, previousPrompt, reply, () => persistReply(chat, previousPrompt, reply))
   }
 
-  async function sendTurn(chat, excluded, previousPrompt) {
+  async function sendTurn(chat, previousPrompt) {
     const { id, messages } = chat
     if (requests.current.has(id)) return
     const controller = new AbortController()
@@ -325,11 +320,11 @@ function App({ path, setPath, returnPath, setReturnPath }) {
     }
     let partial
     try {
-      if (!(await persistTurn(chat, previousPrompt, null, () => sendTurn(chat, excluded, previousPrompt))) || !alive()) return
+      if (!(await persistTurn(chat, previousPrompt, null, () => sendTurn(chat, previousPrompt))) || !alive()) return
       controller.signal.throwIfAborted()
       setPending(values => ({ ...values, [id]: { stage: 'gemini' } }))
       const result = await requestRecommendations({
-        messages: context, exclude: excluded, watched, criteria, lockCriteria: Boolean(criteria && messages.at(-1).display)
+        messages: context, ...recommendationHistory(messages), watched, criteria, lockCriteria: Boolean(criteria && messages.at(-1).display)
       }, controller.signal, event => {
         if (!alive()) return
         if (event.type === 'stage') setPending(values => ({ ...values, [id]: { ...values[id], stage: event.stage } }))
@@ -343,7 +338,7 @@ function App({ path, setPath, returnPath, setReturnPath }) {
     } catch (error) {
       if (!alive()) return
       if (partial) await storeReply(partial)
-      else setErrors(values => ({ ...values, [id]: { message: controller.signal.aborted ? t('Reply stopped.') : error.message, excluded } }))
+      else setErrors(values => ({ ...values, [id]: { message: controller.signal.aborted ? t('Reply stopped.') : error.message } }))
     } finally {
       if (alive()) {
         requests.current.delete(id)
@@ -369,13 +364,12 @@ function App({ path, setPath, returnPath, setReturnPath }) {
     const films = !fresh && selectedFilms.length ? selectedFilms : undefined
     const messages = [...completed, { id: crypto.randomUUID(), role: 'user', text: prompt, films, display: more ? 'Show me more picks' : undefined }]
     const nextThread = { id, title: current?.title || prompt, messages }
-    const exclude = more || (!films && countOnlyFollowUp(prompt)) ? previouslyShown(completed) : []
     putThread(nextThread)
     setActiveId(id)
     setDraft('')
     setSelectedFilms([])
     navigate('/')
-    sendTurn(nextThread, exclude, previousPrompt)
+    sendTurn(nextThread, previousPrompt)
   }
 
   const label = filmId ? filmTitle || t('Film details') : isLookup ? t('Movie lookup') : watchedTab ? t('Watched') :
@@ -389,9 +383,7 @@ function App({ path, setPath, returnPath, setReturnPath }) {
   const retry = () => {
     if (!thread || syncing[activeId] || deleting.has(activeId)) return
     if (syncIssue) return syncIssue.retry()
-    const excluded = errors[activeId]?.excluded ||
-      (thread.messages.at(-1)?.display || countOnlyFollowUp(thread.messages.at(-1).text) ? previouslyShown(thread.messages) : [])
-    sendTurn(thread, excluded, thread.messages.at(-3)?.id || null)
+    sendTurn(thread, thread.messages.at(-3)?.id || null)
   }
   return <div className="app-shell">
     <Sidebar path={filmId ? returnPath : path} open={open} close={() => setExpanded(false)} expanded={expanded} newChat={newChat}

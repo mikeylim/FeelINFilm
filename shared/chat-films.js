@@ -1,5 +1,21 @@
 export const maxChatFilms = 10
 
+// Build exclusions before trimming the conversation to the model's context window.
+export function recommendationHistory(messages) {
+  const shown = new Map()
+  for (const message of messages) {
+    if (message.role !== 'assistant') continue
+    for (const movie of message.movies || []) {
+      if (!Number.isSafeInteger(movie.id) || movie.id <= 0) continue
+      shown.delete(movie.id)
+      shown.set(movie.id, { id: movie.id, title: movie.title.slice(0, 180) })
+    }
+  }
+  const films = [...shown.values()]
+  // Only recent titles go to Gemini. Older IDs still protect the verified results.
+  return { exclude: films.slice(-75), earlierIds: films.slice(0, -75).map(movie => movie.id) }
+}
+
 // A standalone request for a new batch can follow an earlier recommendation.
 export function countOnlyFollowUp(text) {
   const prompt = text.trim().replace(/[.!?]+$/, '').trim()

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { Readable, Writable } from 'node:stream'
 import test from 'node:test'
-import { countOnlyFollowUp, maxChatFilms } from '../shared/chat-films.js'
+import { countOnlyFollowUp, maxChatFilms, recommendationHistory } from '../shared/chat-films.js'
 
 process.env.GEMINI_API_KEY = 'gemini-test-key'
 process.env.TMDB_READ_ACCESS_TOKEN = 'tmdb-test-token'
@@ -220,13 +220,67 @@ test('More picks retains the runtime filter and excludes suggested and watched f
   assert.deepEqual(reply.movies.map(movie => movie.id), [movies[2].id, movies[3].id])
 })
 
+async function requestChat(body) {
+  const request = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), {
+    method: 'POST', url: '/api/chat', headers: { 'content-type': 'application/json' }, socket: { remoteAddress: '127.0.0.1' }
+  })
+  const chunks = []
+  const response = new Writable({ write(chunk, _, done) { chunks.push(chunk); done() } })
+  response.writeHead = status => assert.equal(status, 200)
+
+  await handleApi(request, response)
+  return JSON.parse(Buffer.concat(chunks))
+}
+
+test('a suggested Christmas refinement rejects a repeated batch and refills with fresh movies', async t => {
+  const { movies, conversations } = mockRecommendations(t, (picks, turn) => ({
+    movies: turn === 1 ? picks.slice(0, 2) : picks
+  }))
+  const prior = movies.slice(0, 5)
+  prior[0].title = 'The Noel Diary'
+  prior[1].title = 'Green Book'
+  const messages = [
+    { role: 'user', text: 'Cozy movies for Christmas Eve like The Holdovers' },
+    { role: 'assistant', text: 'Here are some films.', movies: prior },
+    { role: 'user', text: 'Would you like to focus on movies with a more traditional Christmas setting?' }
+  ]
+  const reply = await requestChat({ messages, ...recommendationHistory(messages) })
+  assert.equal(conversations.length, 2)
+  for (const turn of conversations) {
+    const parts = turn.at(-1).parts.map(part => part.text).join(' ')
+    assert.match(parts, /Exclude.*The Noel Diary.*Green Book/)
+  }
+  assert.deepEqual(reply.movies.map(movie => movie.id), movies.slice(5, 11).map(movie => movie.id))
+})
+
+test('a restored long chat keeps older IDs out of streamed picks without sending all titles to Gemini', async t => {
+  const { movies, conversations } = mockRecommendations(t, {})
+  const prior = [movies[0], ...Array.from({ length: 75 }, (_, i) => ({ id: 100000 + i, title: 'Previous ' + i }))]
+  const messages = [
+    { role: 'assistant', movies: prior },
+    { role: 'user', text: 'Suggest films like this instead.', films: [movies[1]] }
+  ]
+  const { exclude, earlierIds } = recommendationHistory(messages)
+  assert.equal(exclude.length, 75)
+  assert.deepEqual(earlierIds, [movies[0].id])
+  const events = []
+  const reply = await liveRecommendations(messages, exclude, event => events.push(event), undefined, { earlierIds })
+  assert.ok(events.some(event => event.type === 'cards'))
+  for (const event of events.filter(event => event.type === 'cards')) {
+    assert.ok(event.result.movies.every(movie => movie.id !== movies[0].id))
+  }
+  assert.equal(reply.movies.length, 6)
+  assert.ok(!JSON.stringify(conversations[0]).includes('"' + movies[0].title + '"'))
+  assert.deepEqual(recommendationHistory(ask('A new conversation')), { exclude: [], earlierIds: [] })
+})
+
 test('chat attaches exact titles to their user messages and accepts a text-only comparison', async t => {
   const text = 'The 1957 version is shorter at 96 minutes.'
   const { conversations, searches } = mockRecommendations(t, { text, movies: [] })
   const first = { id: 389, title: '12 Angry Men', year: 1957, runtime: 96 }
   const second = { id: 12219, title: '12 Angry Men', year: 1997, runtime: 117 }
   const previous = { id: 680, title: 'Pulp Fiction', year: 1994, runtime: 154 }
-  const request = Object.assign(Readable.from([Buffer.from(JSON.stringify({
+  const reply = await requestChat({
     messages: [
       { role: 'user', text: 'How long is this one?', films: [previous] },
       { role: 'assistant', text: 'It runs 154 minutes.', films: [previous] },
@@ -236,15 +290,7 @@ test('chat attaches exact titles to their user messages and accepts a text-only 
       ] }
     ],
     criteria: { oscarWinner: true }, watched: { ids: [first.id], recentTitles: [first.title] }
-  }))]), {
-    method: 'POST', url: '/api/chat', headers: { 'content-type': 'application/json' }, socket: { remoteAddress: '127.0.0.1' }
   })
-  const chunks = []
-  const response = new Writable({ write(chunk, _, done) { chunks.push(chunk); done() } })
-  response.writeHead = status => assert.equal(status, 200)
-
-  await handleApi(request, response)
-  const reply = JSON.parse(Buffer.concat(chunks))
   const [history, model, latest] = conversations[0]
   const selected = part => JSON.parse(part.text.slice(part.text.indexOf('): ') + 3))
   assert.deepEqual(selected(history.parts[1]), [previous])

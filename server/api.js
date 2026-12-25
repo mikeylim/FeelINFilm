@@ -213,12 +213,13 @@ export async function handleApi(request, response) {
       }
       const excluded = Array.isArray(data.exclude) ? data.exclude.slice(-75).filter(movie =>
         Number.isSafeInteger(movie?.id) && typeof movie.title === 'string' && movie.title.length <= 180) : []
+      const earlierIds = Array.isArray(data.earlierIds) ? data.earlierIds.filter(id => Number.isSafeInteger(id) && id > 0) : []
       const watchedIds = Array.isArray(data.watched?.ids) ? data.watched.ids.filter(id => Number.isSafeInteger(id) && id > 0) : []
       const watchedTitles = Array.isArray(data.watched?.recentTitles) ? data.watched.recentTitles.slice(0, 30)
         .filter(title => typeof title === 'string' && title.trim() && title.length <= 180) : []
       const options = {
         filters: data.criteria, lockFilters: data.lockCriteria === true && Boolean(data.criteria),
-        watchedIds, watchedTitles, locale
+        watchedIds, watchedTitles, earlierIds, locale
       }
       const messages = data.messages.map(({ role, text, films }) => ({
         role, text, films: role === 'user' ? normalizeChatFilms(films) : []

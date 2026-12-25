@@ -90,7 +90,8 @@ const instructions = [
   'Use minIMDb, minTomatometer, or minLetterboxd only for a requested numeric threshold. Use minReviewScore on a 10-point scale only for an explicit request to include only well-reviewed movies without a specific rating source.',
   'For Oscar winner requests set oscarWinner, and distinguish wins from nominations. Put the calendar year the ceremony was held in oscarCeremonyYear. Use oscarStartYear and oscarEndYear for a ceremony-year range. Ceremony years do not constrain a film’s release year.',
   'Use oscarCategories for requested categories, naming them in English, such as Best Picture, Directing, Actor in a Leading Role, or Writing (Original Screenplay). Set oscarRequireAllCategories only when each film must have won every requested category. The server checks every win, so leave award claims out of the intro and reasons.',
-  'Return up to two distinct, short follow-up prompts that naturally refine this conversation.'
+  'For every new list, follow the latest request first. A refinement like a traditional Christmas setting must apply to every pick. Never substitute a similar mood for a requested setting. Treat earlier recommendations as context for discussion, not candidates to repeat.',
+  'Return up to two distinct, short follow-up prompts written as requests the user can send, such as "Show me films set at Christmas", not questions addressed to the user.'
 ].join(' ')
 
 function chatContents(messages, excluded, carriedFilters, lockFilters, watchedTitles = []) {
@@ -104,7 +105,7 @@ function chatContents(messages, excluded, carriedFilters, lockFilters, watchedTi
     }
   }
   if (excluded.length) {
-    contents.at(-1).parts.push({ text: `Exclude these previously suggested titles when recommending new films: ${JSON.stringify(excluded.map(({ title }) => title))}` })
+    contents.at(-1).parts.push({ text: `Exclude these previously suggested titles from every new recommendation, including backups. You can still discuss or compare them in prose: ${JSON.stringify(excluded.map(({ title }) => title))}` })
   }
   if (watchedTitles.length) {
     contents.at(-1).parts.push({ text: `Exclude these watched titles when recommending new films: ${JSON.stringify(watchedTitles)}` })
@@ -474,7 +475,7 @@ export async function liveRecommendations(messages, excluded, emit = () => {}, s
 
   emit({ type: 'stage', stage: 'matching' })
   const watchedIds = options.watchedIds || []
-  const excludedIds = new Set([...watchedIds, ...excluded.map(movie => movie.id)])
+  const excludedIds = new Set([...watchedIds, ...(options.earlierIds || []), ...excluded.map(movie => movie.id)])
   const needsRatings = ['minIMDb', 'minTomatometer', 'minLetterboxd', 'minReviewScore'].some(key => positive(filters, key))
   const verify = movie => {
     if (excludedIds.has(movie.id) || !matchesMovie(movie, filters)) return null
