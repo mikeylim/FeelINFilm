@@ -1,5 +1,28 @@
 export const maxChatFilms = 10
 
+const requestStart = /^(?:show me|recommend|find|suggest|give me|list|compare|tell me|pick|focus on|narrow|include|exclude|filter|sort|i want|i[’']d like|montre-moi|propose-moi|recommande-moi|donne-moi|trouve-moi|suggère-moi|je veux|je voudrais)\s/i
+const koreanRequestEnd = /(?:주세요|해줘|줘요|싶어요|부탁해요)$/
+
+// Also handle questions stored in chats created before prompts were written as requests.
+export function followUpPrompts(values) {
+  if (!Array.isArray(values)) return []
+  const prompts = new Set()
+  for (const value of values) {
+    if (typeof value !== 'string') continue
+    const request = value.trim().replace(/^[“"«]|[”"»]$/g, '').trim()
+      .replace(/[.?!？。！]+$/, '').trim()
+      .replace(/^(?:would you like|do you want) to (?:see|explore|focus on|watch|discover) /i, 'Show me ')
+      .replace(/^(?:would you like|do you want) (?:to )?(more |other |another |some )/i, 'Show me $1')
+      .replace(/^(?:voulez-vous|souhaitez-vous|veux-tu) (?:voir |découvrir )?(?!que )/i, 'Montre-moi ')
+      .replace(/(?:추천해 드릴까요|추천해드릴까요|추천할까요|추천하시겠어요)$/, '추천해 주세요')
+    if (!request || request.length > 110 || /[?？]/.test(request)) continue
+    if (!requestStart.test(request) && !koreanRequestEnd.test(request)) continue
+    prompts.add(request + '.')
+    if (prompts.size === 2) break
+  }
+  return [...prompts]
+}
+
 // Build exclusions before trimming the conversation to the model's context window.
 export function recommendationHistory(messages) {
   const shown = new Map()

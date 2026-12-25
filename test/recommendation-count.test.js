@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { Readable, Writable } from 'node:stream'
 import test from 'node:test'
-import { countOnlyFollowUp, maxChatFilms, recommendationHistory } from '../shared/chat-films.js'
+import { countOnlyFollowUp, followUpPrompts, maxChatFilms, recommendationHistory } from '../shared/chat-films.js'
 
 process.env.GEMINI_API_KEY = 'gemini-test-key'
 process.env.TMDB_READ_ACCESS_TOKEN = 'tmdb-test-token'
@@ -56,6 +56,24 @@ function mockRecommendations(t, fields, runtime = () => 100, beforeDetails = () 
 }
 
 const ask = text => [{ role: 'user', text }]
+
+test('follow-up chips are ready-to-send requests even when Gemini asks the user a question', async t => {
+  const { systemInstructions } = mockRecommendations(t, { followUps: [
+    'Do you want to see even more traditional festive settings?',
+    'Which genre would you prefer?',
+    'Recommend cozy films under 90 minutes'
+  ] })
+  const reply = await liveRecommendations(ask('Christmas movies.'), [])
+  assert.match(systemInstructions[0], /direct requests from the user/)
+  assert.deepEqual(reply.followUps, ['Show me even more traditional festive settings.', 'Recommend cozy films under 90 minutes.'])
+  assert.deepEqual(followUpPrompts(reply.followUps), reply.followUps)
+})
+
+test('saved suggestions use direct requests in Korean and French and skip unsupported questions', () => {
+  assert.deepEqual(followUpPrompts(['다른 영화도 추천해 드릴까요?', '다른 영화도 추천해 주세요.', '어떤 장르를 좋아하세요?']), ['다른 영화도 추천해 주세요.'])
+  assert.deepEqual(followUpPrompts(['Voulez-vous voir des films plus courts ?', 'Quel genre préférez-vous ?']), ['Montre-moi des films plus courts.'])
+  assert.deepEqual(followUpPrompts(['Would you like more Christmas films?', 'Do you prefer comedies', null]), ['Show me more Christmas films.'])
+})
 
 for (const { prompt, fields, total } of [
   { prompt: 'I want a quick shortlist of cozy movies.', fields: { count: 3 }, total: 3 },

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import {
   ArrowUp, Check, Clapperboard, Clock, Coffee, Film, MessageSquarePlus, Mic, MicOff, Plus, Puzzle, Square, Trophy, Video, X
 } from 'lucide-react'
-import { maxChatFilms } from '../shared/chat-films.js'
+import { followUpPrompts, maxChatFilms } from '../shared/chat-films.js'
 import { locales } from '../shared/locale.js'
 import { useLanguage } from './Language'
 import { FilmGuideIcon } from './FilmGuideIcon'
@@ -166,6 +166,7 @@ export function Chat({ thread, pending, draft, setDraft, submit, retry, retryLab
   const composerArea = useRef(null)
   const scroll = useRef({ turn: '', busy: false, mode: 'turn', top: 0 })
   const last = messages.at(-1)
+  const followUps = followUpPrompts(last?.followUps)
   const latestPrompt = savedMessages.findLast(message => message.role === 'user')
   const turn = active ? `${thread?.id}:${latestPrompt?.id || last.id}` : ''
 
@@ -247,10 +248,10 @@ export function Chat({ thread, pending, draft, setDraft, submit, retry, retryLab
           {message === pending?.reply && <p className="chat-progress" role="status">
             {t(pending.stage === 'ratings' ? 'Loading film ratings…' : 'Verifying more film matches…')}
           </p>}
-          {index === messages.length - 1 && !busy && !sendDisabled && !selectedFilms.length && message.source !== 'academy' && ((message.movies?.length || 0) > 0 || message.followUps?.length > 0) &&
+          {index === messages.length - 1 && !busy && !sendDisabled && !selectedFilms.length && message.source !== 'academy' && ((message.movies?.length || 0) > 0 || followUps.length > 0) &&
             <div className="followups">
               {message.movies?.length > 0 && <button className="prompt-chip more-picks" onClick={onMore}><Plus size={16} /> {t('More picks')}</button>}
-              {message.followUps?.map((text, index) => <button key={`${index}-${text}`} className="prompt-chip" lang={message.locale} onClick={() => submit(text)}>{text}</button>)}
+              {followUps.map((text, index) => <button key={`${index}-${text}`} className="prompt-chip" lang={message.locale} onClick={() => submit(text)}>{text}</button>)}
             </div>}
         </section>)}
       {busy && !pending.reply && <div ref={turnStatus} className="assistant-identity thinking" role="status"><span><FilmGuideIcon /></span> {t(status)}<span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span></div>}

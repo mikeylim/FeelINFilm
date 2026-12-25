@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { countOnlyFollowUp } from '../shared/chat-films.js'
+import { countOnlyFollowUp, followUpPrompts } from '../shared/chat-films.js'
 import { appLocale, awardLabel, inLanguage, locales } from '../shared/locale.js'
 import { academySource, academyWinners, directOscarQuestion, explicitOscarFilters, latestOscarYear, requestsOscarWins, verifiedOscarWins } from './oscars.js'
 import { geminiKey, geminiModel, movieByImdb, normalize, providers, requireTmdb, resolveFilm, yearOf } from './providers.js'
@@ -91,7 +91,8 @@ const instructions = [
   'For Oscar winner requests set oscarWinner, and distinguish wins from nominations. Put the calendar year the ceremony was held in oscarCeremonyYear. Use oscarStartYear and oscarEndYear for a ceremony-year range. Ceremony years do not constrain a film’s release year.',
   'Use oscarCategories for requested categories, naming them in English, such as Best Picture, Directing, Actor in a Leading Role, or Writing (Original Screenplay). Set oscarRequireAllCategories only when each film must have won every requested category. The server checks every win, so leave award claims out of the intro and reasons.',
   'For every new list, follow the latest request first. A refinement like a traditional Christmas setting must apply to every pick. Never substitute a similar mood for a requested setting. Treat earlier recommendations as context for discussion, not candidates to repeat.',
-  'Return up to two distinct, short follow-up prompts written as requests the user can send, such as "Show me films set at Christmas", not questions addressed to the user.'
+  'Write up to two distinct followUps as complete, direct requests from the user in the site language, each under 110 characters. Start with an action like "Show me", "Recommend", or "Find". End with a period. Never ask a question or address the user in followUps.',
+  'Examples by language: "Show me more films with a traditional Christmas setting.", "크리스마스 분위기가 물씬 나는 영화를 더 추천해 주세요.", "Propose-moi des films de Noël plus traditionnels."'
 ].join(' ')
 
 function chatContents(messages, excluded, carriedFilters, lockFilters, watchedTitles = []) {
@@ -446,7 +447,7 @@ export async function liveRecommendations(messages, excluded, emit = () => {}, s
   }
   const candidates = freshCandidates(reply.movies, limit)
   const replyText = reply.text.trim().slice(0, 1000)
-  const followUps = Array.isArray(reply.followUps) ? [...new Set(reply.followUps.filter(value => typeof value === 'string').map(value => value.trim().slice(0, 110)).filter(Boolean))].slice(0, 3) : []
+  const followUps = followUpPrompts(reply.followUps)
   // A discussion about attached films can answer in prose without replacing the preceding recommendation criteria.
   if (latest?.films?.length && !candidates.length && replyText) {
     return { source: 'gemini', locale, model, criteria: carriedFilters, text: replyText, movies: [], followUps }

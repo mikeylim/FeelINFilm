@@ -9,6 +9,7 @@ FeelINFilm (FIF) helps you decide what to watch. Describe your mood, a film you 
 - **Conversational recommendations.** Gemini uses the current conversation to suggest films. Verified picks appear while matching continues, and ratings fill in afterward. A request with a rating minimum waits for the scores it needs to verify the picks.
 - **Refine your picks.** Chat aims for five or six films by default. Ask for a quick shortlist or specify a number up to ten. Chat checks backup titles and can request one more batch if too few films qualify. If the list still comes up short, the reply reports how many films matched. **More picks** keeps the current criteria and skips titles already suggested.
 - **Ask about specific films.** Select **Add to chat** on one or more recommendation cards and ask a question like “Which of these is shorter?” or “What else is like these?” The selected titles are attached to your message and stay visible in its chat history.
+- **Suggested prompts.** Select a ready-to-send request like “Show me more films with a traditional Christmas setting.” The button sends the sentence exactly as shown.
 - **Fresh picks within a chat.** Type a refinement, select a suggested prompt, or ask for “5 more movies please” or “5개 정도 추천해주세요”. Each new batch skips films already shown in that chat, even if you switch languages. You can still ask about earlier picks. Start a new chat to reset the suggested-film history.
 
 ### Movie lookup and ratings
