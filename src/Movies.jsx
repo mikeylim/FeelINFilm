@@ -73,7 +73,7 @@ export function WatchlistButton({ movie, overlay = false }) {
   </button>
 }
 
-export function WatchedButton({ movie, overlay = false, removeDirectly = false, onWatchDateDialog }) {
+export function WatchedButton({ movie, overlay = false, onWatchDateDialog }) {
   const { locale, t } = useLanguage()
   const { watchedById, toggleWatched, actionsDisabled } = useWatchlist()
   const [editor, setEditor] = useState(null)
@@ -82,18 +82,16 @@ export function WatchedButton({ movie, overlay = false, removeDirectly = false, 
   const Icon = watched ? Check : Eye
   const style = overlay ? 'movie-save' : 'button detail-secondary watchlist-action'
   const title = movieTitle(movie, locale)
-  const action = t(watched ? (removeDirectly ? 'Remove {title} from watched films' : 'Edit watched date for {title}')
-    : 'Mark {title} as watched', { title })
+  const action = t(watched ? 'Edit watched date and rating for {title}' : 'Mark {title} as watched', { title })
   async function handleClick() {
-    if ((!watched || removeDirectly) && !(await toggleWatched(movie))) return
-    if (removeDirectly) return
+    if (!watched && !(await toggleWatched(movie))) return
     if (onWatchDateDialog) onWatchDateDialog({ id: movie.id, allowRemove: watched })
     else setEditor(watched ? 'edit' : 'new')
   }
   return <>
     <button type="button" className={`${style}${watched ? ' is-saved' : ''}`}
       aria-label={t('Already watched {title}', { title })} aria-pressed={watched}
-      aria-haspopup={removeDirectly ? undefined : 'dialog'} title={action} onClick={handleClick} disabled={actionsDisabled}>
+      aria-haspopup="dialog" title={action} onClick={handleClick} disabled={actionsDisabled}>
       <Icon size={16} aria-hidden="true" />
       {!overlay && t('Already watched')}
     </button>
@@ -181,7 +179,7 @@ export function MovieCard({ movie, open, withReason, reasonLocale, eager, entryD
         {rated && <PersonalRatingBadge title={title} rating={rating} id={ratingId} />}
       </a>
       <div className="movie-actions">
-        <WatchedButton movie={movie} overlay removeDirectly={Boolean(onEditWatchDate)} onWatchDateDialog={onWatchDateDialog} />
+        <WatchedButton movie={movie} overlay onWatchDateDialog={onWatchDateDialog} />
         <WatchlistButton movie={movie} overlay />
       </div>
     </div>

@@ -146,7 +146,11 @@ export function useAccountLibrary(client, userId) {
   return {
     movies: lists.watchlist, watchedMovies: lists.watched,
     toggle: movie => toggle('watchlist', movie), toggleWatched: movie => toggle('watched', movie),
-    setWatchedOn: (id, date) => (!date || parseCalendarDate(date)) && editWatched(id, { watched_on: date || null }),
+    saveViewing(id, date, rating) {
+      if (date && !parseCalendarDate(date)) return false
+      if (rating !== undefined && !isStarRating(rating)) return false
+      return editWatched(id, { watched_on: date || null, star_rating: rating ?? null })
+    },
     setStarRating, refresh, importFilms, reload,
     actionsDisabled: !active?.lists || active.saving,
     libraryLoading: Boolean(userId && !active), libraryError: active?.error, libraryCanReload: Boolean(active && !active.saving),

@@ -76,7 +76,8 @@ export function Watchlist({ watched, open, onSignIn }) {
     </div>}
     <MovieShelf movies={matches} open={open}
       heading={t(watched ? 'Watched films' : 'Saved films')} defaultOrder={watched ? 'Date added' : 'Date saved'}
-      entryDate={entryDate} onEditWatchDate={watched ? setEditingId : undefined} grid sortEnabled eager />
+      entryDate={entryDate} onEditWatchDate={watched ? setEditingId : undefined}
+      onWatchDateDialog={watched ? ({ id }) => setEditingId(id) : undefined} grid sortEnabled eager />
     {movies.length > 0 && !matches.length && <div className="empty-state">
       <h2>{t('No matching films')}</h2>
       <p>{t('Try a different title or clear the search to see your list.')}</p>
@@ -89,7 +90,7 @@ export function Watchlist({ watched, open, onSignIn }) {
         <p>{t(watched ? 'Use Already watched on a movie card or detail page.' : 'Save a film from search results, recommendations, or its detail page.')}</p>
         <a className="button secondary" href="/lookup" onClick={event => open(event, '/lookup')}>{t('Explore movies')}</a>
       </div>}
-    {editing && <WatchDateDialog key={editing.id} movie={editing} onClose={() => setEditingId(null)} />}
+    {editing && <WatchDateDialog key={editing.id} movie={editing} allowRemove onClose={() => setEditingId(null)} />}
     {user && importOpen && <Suspense fallback={null}>
       <LibraryImportDialog key={user.id} initialList={watched ? 'watched' : 'watchlist'} onClose={() => setImportOpen(false)} />
     </Suspense>}

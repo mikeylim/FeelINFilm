@@ -11,8 +11,13 @@ const ratingFormats = Object.fromEntries(Object.keys(locales).map(locale => [loc
 ]))
 
 export function PersonalRatingEditor({ movie, rating }) {
-  const { locale, t } = useLanguage()
   const { setStarRating, actionsDisabled } = useWatchlist()
+  return <RatingStars rating={rating} onChange={score => setStarRating(movie, score)} disabled={actionsDisabled} />
+}
+
+export function RatingStars({ rating, onChange, disabled, optional = false }) {
+  const { locale, t } = useLanguage()
+  const label = t(optional ? 'Your rating (optional)' : 'Your rating')
   const name = useId()
   const choices = useRef(null)
   const [preview, setPreview] = useState(null)
@@ -20,18 +25,18 @@ export function PersonalRatingEditor({ movie, rating }) {
   const current = preview ?? (rated ? rating : 0)
   const { format } = ratingFormats[locale]
 
-  async function clear() {
+  function clear() {
     choices.current?.querySelector('input:checked')?.focus()
     setPreview(null)
-    await setStarRating(movie, undefined)
+    onChange(undefined)
   }
 
   return <div className="personal-rating-editor">
     <div className="personal-rating-label" aria-hidden="true">
-      {t('Your rating')} <strong>{current ? format(current) : ''}</strong>
+      {label} <strong>{current ? format(current) : ''}</strong>
     </div>
     <div className="personal-rating-controls">
-      <div className="personal-rating-stars" ref={choices} role="radiogroup" aria-label={t('Your rating')} onPointerLeave={() => setPreview(null)}>
+      <div className="personal-rating-stars" ref={choices} role="radiogroup" aria-label={label} onPointerLeave={() => setPreview(null)}>
         {stars.map(star => <div className="personal-rating-star" key={star}>
           <span className="personal-rating-star-icon" aria-hidden="true">
             <Star size={25} />
@@ -39,14 +44,14 @@ export function PersonalRatingEditor({ movie, rating }) {
               className={`personal-rating-star-fill${current < star ? ' is-half' : ''}`} />}
           </span>
           {[star - starRatingStep, star].map(score => <label className="personal-rating-choice" key={score}
-            onPointerEnter={event => { if (!actionsDisabled && event.pointerType === 'mouse') setPreview(score) }}>
+            onPointerEnter={event => { if (!disabled && event.pointerType === 'mouse') setPreview(score) }}>
             <input className="sr-only" type="radio" name={name} value={score}
               aria-label={t('{score} out of {max}', { score: format(score), max: maxStarRating })}
-              checked={rating === score} disabled={actionsDisabled} onChange={() => { setPreview(null); setStarRating(movie, score) }} />
+              checked={rating === score} disabled={disabled} onChange={() => { setPreview(null); onChange(score) }} />
           </label>)}
         </div>)}
       </div>
-      {rated && <button type="button" className="icon-button personal-rating-clear" aria-label={t('Clear rating')} disabled={actionsDisabled}
+      {rated && <button type="button" className="icon-button personal-rating-clear" aria-label={t('Clear rating')} disabled={disabled}
         title={t('Clear rating')} onClick={clear}><X size={16} aria-hidden="true" /></button>}
     </div>
   </div>

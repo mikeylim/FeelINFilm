@@ -447,13 +447,17 @@ li:hover .history-remove, li:focus-within .history-remove { opacity: 1; }
 .dialog-header h2 { font-family: var(--display); font-weight: 400; font-size: 2.3rem; line-height: 1; }
 .dialog p { color: var(--muted); line-height: 1.55; }
 .watch-date-form { display: grid; gap: 7px; margin-top: 14px; }
-.watch-date-form label { color: var(--muted); font-size: .9rem; }
-.watch-date-form input {
+.watch-date-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
+.watch-date-heading label, .watch-date-form .personal-rating-label { color: var(--muted); font-size: .9rem; font-weight: 600; }
+.watch-date-heading .text-link { border: 0; background: transparent; font-size: .85rem; }
+.watch-date-form .personal-rating-editor { flex-direction: column; align-items: flex-start; margin-top: 10px; border: 0; }
+.watch-date-form .personal-rating-star { width: clamp(36px, 11vw, 48px); }
+.watch-date-form .personal-rating-controls { margin-left: -6px; }
+.watch-date-form > input[type="date"] {
   min-height: 41px; min-width: 0; width: 100%; padding: 7px 10px;
   border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text);
 }
 .watch-date-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 9px; }
-.clear-watch-date { margin-right: auto; }
 .watch-date-actions button:disabled { opacity: .55; }
 .account-form, .account-profile { display: grid; gap: 12px; }
 .account-form { margin-top: 16px; }

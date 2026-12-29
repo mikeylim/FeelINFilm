@@ -47,11 +47,12 @@ function useGuestLibrary() {
   const {
     movies: watchedMovies, setMovies: setWatchedMovies, toggle: toggleWatched, refresh: refreshWatched
   } = useFilmList('watched', 'markedWatchedAt')
-  const setWatchedOn = useCallback((id, date) => {
+  const saveViewing = useCallback((id, date, starRating) => {
+    if (starRating !== undefined && !isStarRating(starRating)) return false
     if (date && !parseCalendarDate(date)) return false
     const watchedOn = date || undefined
-    setWatchedMovies(current => current.map(movie => movie.id === id && movie.watchedOn !== watchedOn
-      ? { ...movie, watchedOn } : movie))
+    setWatchedMovies(current => current.map(movie => movie.id === id
+      ? { ...movie, watchedOn, starRating } : movie))
     return true
   }, [setWatchedMovies])
 
@@ -73,7 +74,7 @@ function useGuestLibrary() {
     refreshWatched(byId)
   }, [refreshSaved, refreshWatched])
 
-  return { movies, toggle, watchedMovies, toggleWatched, setWatchedOn, setStarRating, refresh }
+  return { movies, toggle, watchedMovies, toggleWatched, saveViewing, setStarRating, refresh }
 }
 
 export function WatchlistProvider({ children }) {
